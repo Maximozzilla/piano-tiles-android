@@ -2,8 +2,7 @@
 
 **The first NoPop game.** A touch-first Piano Tiles game for Android: tap the
 falling black tiles to play real songs, and **press & hold the long tiles**
-— even a short press counts, holding longer scores more. Built as a tiny native Java WebView wrapper around a single
-self-contained HTML5 game (`app/src/main/assets/index.html`).
+— even a short press counts, holding longer scores more. Works fully offline.
 
 ## The NoPop promise
 
@@ -14,13 +13,10 @@ of your game, no accounts, no energy timers, and no network needed. They work
 fully **offline** and never interrupt play to sell you something. Piano Tiles
 is the first NoPop game; every NoPop title keeps this promise.
 
-![Version](https://img.shields.io/badge/version-3.1-blue) ![minSdk](https://img.shields.io/badge/minSdk-24-green) ![targetSdk](https://img.shields.io/badge/targetSdk-34-green)
-
 ## Features
 
 - **70 fast songs in 7 levels** (10 per level) — fast numbers only; the
-  slow beginner/folk ballads were removed in v3.0. Play-Store-style level
-  menu with **search/filter** by title or style (try "Soda Pop" or
+  slow beginner/folk ballads were removed in v3.0. level menu with **search/filter** by title or style (try "Soda Pop" or
   "Khaleeji"). Finish any song in a level to unlock the next level
   (locked levels are greyed out with a lock). Each song earns up to
   ★★★ — finishing earns 1 star, a best combo covering ≥50% of the song
@@ -43,14 +39,10 @@ is the first NoPop game; every NoPop title keeps this promise.
   applies to "Takedown (Tribute)". All other trending-style tracks are
   likewise originals with original titles; the remaining melodies are
   public-domain fast legends. No copyrighted hit melodies are used.
-  Existing progress is preserved by song id for retained songs (removed
-  slow songs are ignored; unlocks clamp to 7 levels and re-derive from
-  completions).
 - **Speed-run gameplay (v3.0)**: there is no speed picker. Every song
   starts at **2x speed** and escalates within the same song —
   **2x → 3x → 4x → 5x** by song-progress quarters, ramping smoothly,
-  with the current multiplier in the corner HUD (⚡2x…⚡5x). 1x reference
-  is 160 px/s on a 700 px-tall board, so stages run 320/480/640/800 px/s.
+  with the current multiplier in the corner HUD (⚡2x…⚡5x).
 - **5-second break**: finishing a song shows stars, then a 5-second
   break countdown to the next song (or first song of the next level),
   which then starts automatically. Tap **Start now** to skip the break
@@ -69,9 +61,8 @@ is the first NoPop game; every NoPop title keeps this promise.
   arpeggio as the speed stages rise. Patterns follow the song's style:
   four-on-the-floor K-pop/EDM, syncopated Latin, Khaleeji/Arabic
   (hijaz) rhythm, Bollywood dhol-style, Afrobeats bounce, and a light
-  accompaniment for Fast Legends. Tempo lifts gently (+4 BPM per stage)
-  and layers build at 3x/4x/5x. No audio files — all Web Audio,
-  offline, mixed under the piano notes. Toggle **Background beats**
+  accompaniment for Fast Legends. Layers build at 3x/4x/5x, mixed
+  under the piano notes. Toggle **Background beats**
   on/off in the menu or pause screen (default on, remembered); the
   sound button mutes everything.
 - **Look & feel**: dark stage gradient, glossy black rounded tiles, lane
@@ -81,59 +72,24 @@ is the first NoPop game; every NoPop title keeps this promise.
 - **True multi-touch**: hold a long tile with one thumb, tap with the other.
   Per-pointer tracking, instant taps, generous thumb tolerance, no zoom /
   scroll / pull-to-refresh, haptic feedback, audio unlock on first touch.
-- Synthesized piano tones (Web Audio, no audio files), combo multiplier,
+- Piano tones, combo multiplier,
   pause, best score saved on-device. Desktop keyboard lane keys and
   arrow keys still work silently (no on-screen letter labels);
   `P`/`Esc` pause, `Space` start.
 
-## Project layout
+## Build
 
-```
-piano-tiles-android/
-├── README.md
-├── .gitignore
-├── build-apk.sh                  # command-line build (no Gradle needed)
-└── app/src/main/
-    ├── AndroidManifest.xml       # package com.minhas.pianotiles, v3.1 (code 10)
-    ├── assets/index.html         # the whole game (HTML/CSS/JS, no dependencies)
-    ├── java/com/minhas/pianotiles/MainActivity.java   # WebView wrapper
-    └── res/mipmap-*/ic_launcher.png
-```
-
-## Build the APK
-
-No Gradle/Android Studio required — just a JDK 17 and Android SDK
-build-tools 34 + platform 34:
+Requires JDK 17 and Android SDK build-tools 34 + platform 34:
 
 ```bash
 export JAVA_HOME=/path/to/jdk-17
-export ANDROID_SDK_ROOT=/path/to/android-sdk   # contains build-tools/34.0.0 and platforms/android-34
+export ANDROID_SDK_ROOT=/path/to/android-sdk
 ./build-apk.sh
-# -> build/PianoTiles-v3.1.apk
 ```
-
-The script compiles resources with `aapt2`, compiles the Java source with
-`javac`, dexes with `d8`, packages with `aapt2 link`, zipaligns, and signs.
-By default it creates/uses a **local debug keystore** (`debug.keystore`,
-git-ignored — never commit it) so the APK can be sideloaded. For a release
-build, point `KEYSTORE`, `KEY_ALIAS`, `KEYSTORE_PASS` and `KEY_PASS` at your
-own release keystore:
-
-```bash
-KEYSTORE=~/release.keystore KEY_ALIAS=myalias \
-KEYSTORE_PASS=... KEY_PASS=... ./build-apk.sh
-```
-
-Alternatively, open the folder in Android Studio and import `app/` as a module,
-or just open `app/src/main/assets/index.html` in any browser to play/test the
-game without building.
 
 ## Install
 
-Copy `PianoTiles-v3.1.apk` to the phone and open it. Because it is
-debug-signed (sideload build), Android will ask you to allow installs from
-your file manager/browser once. It installs over earlier versions (same package,
-higher version code).
+Copy `PianoTiles-v3.1.apk` to the phone and open it. Android may ask you to allow installs from your file manager/browser once. It installs over earlier versions.
 
 ## How to play
 
@@ -151,18 +107,6 @@ higher version code).
    the last tile to complete the song and earn stars, take the
    **5-second break**, and the next song/level starts automatically
    (or tap **Start now** / **Cancel**).
-
-## Notes
-
-- The catalogue is fast numbers only (70 songs): public-domain fast
-  legends plus original trending-style tracks, including the original
-  "Soda Pop (Tribute)" and "Takedown (Tribute)" melodies. No
-  copyrighted melodies are used.
-  Note sequences are encoded in the `SONGS` table in `index.html` as
-  `[MIDI note, beats]` — add your own song by adding an entry there and
-  its key to a level's `songs` list in the `LEVELS` table.
-- APKs are intentionally **not** committed to the repo (see `.gitignore`);
-  attach built APKs to GitHub Releases instead.
 
 ## Song list (70 fast songs)
 
