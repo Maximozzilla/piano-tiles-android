@@ -1,0 +1,1979 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+<meta name="theme-color" content="#0b0e1a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>NoPop Piano Tiles</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root { --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+  html, body { height: 100%; }
+  html { overscroll-behavior: none; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(120% 90% at 50% 0%, #2a1b4d 0%, #14102e 45%, #0b0e1a 100%);
+    color: #f4f6ff;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    padding-bottom: var(--safe-bottom);
+  }
+  button { font-family: inherit; cursor: pointer; min-height: 48px; touch-action: manipulation;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  button[hidden] { display: none !important; }
+  button:focus-visible { outline: 3px solid #2dd4bf; outline-offset: 2px; }
+
+  .stage { height: calc(100dvh - var(--safe-bottom)); display: flex; flex-direction: column; align-items: center; }
+  .board-wrap {
+    position: relative; flex: 1 1 auto; width: min(480px, 100vw); min-height: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03) 40%, rgba(0,0,0,.25));
+    box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 24px 60px rgba(0,0,0,.55);
+    overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* Corner HUD only during play — small, dimmed, never centre popups */
+  .hud {
+    position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); left: 10px; z-index: 5;
+    display: flex; align-items: baseline; gap: 10px;
+    background: rgba(10,12,24,.55); border: 1px solid rgba(255,255,255,.16);
+    border-radius: 999px; padding: 6px 14px 7px; pointer-events: none;
+    opacity: .62; transition: opacity .35s ease; backdrop-filter: blur(6px);
+  }
+  .hud .score { font-size: 1.45rem; font-weight: 800; line-height: 1; min-width: 1.6em; }
+  .hud .combo { font-size: .8rem; font-weight: 800; color: #2dd4bf; white-space: nowrap; }
+  .hud .combo.hot { color: #fb7185; }
+  .hud .speed { font-size: .85rem; font-weight: 900; color: #fbbf24; white-space: nowrap; }
+  body[data-state="paused"] .hud { opacity: 1; }
+  body[data-state="over"] .hud, body[data-state="ready"] .hud { opacity: 0; }
+
+  .controls { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 10px; z-index: 12;
+    display: flex; gap: 8px; opacity: .62; transition: opacity .35s ease; }
+  .controls:hover, body[data-state="paused"] .controls, body[data-state="ready"] .controls, body[data-state="over"] .controls { opacity: 1; }
+  .icon-btn { width: 48px; height: 48px; min-height: 48px; display: grid; place-items: center; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.18); background: rgba(10,12,24,.55); color: #f4f6ff; backdrop-filter: blur(6px); padding: 0; }
+  .icon-btn svg { width: 20px; height: 20px; display: block; }
+  .icon-btn svg[hidden] { display: none; }
+  .icon-btn:active { transform: scale(.94); }
+
+
+  /* Overlays: menu / pause / game over only */
+  .overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    padding: 16px; background: rgba(8,10,22,.72); backdrop-filter: blur(8px); }
+  .overlay[hidden] { display: none; }
+  .panel { width: min(400px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y;
+    overscroll-behavior: contain; text-align: center; padding: 6px 2px; }
+  .logo { font-size: clamp(2.2rem, 10vw, 3rem); font-weight: 900; letter-spacing: .01em; margin: 0;
+    background: linear-gradient(90deg,#f4f6ff,#a5b4fc 55%,#2dd4bf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tagline { margin: 4px auto 14px; color: #c3c8e6; font-weight: 600; line-height: 1.4; max-width: 34ch; font-size: .95rem; }
+  .panel h2 { font-size: clamp(1.8rem, 8vw, 2.4rem); margin: 0 0 8px; font-weight: 900; }
+  .panel p { margin: 0 auto 14px; color: #c3c8e6; font-weight: 600; line-height: 1.45; max-width: 34ch; }
+
+
+  /* NoPop branding */
+  .nopop-badge { display:inline-flex; align-items:center; gap:9px; margin:2px auto 10px;
+    background:rgba(45,212,191,.13); border:1px solid rgba(45,212,191,.55); color:#f4f6ff;
+    border-radius:999px; padding:6px 16px 6px 8px; font-weight:900; letter-spacing:.02em; }
+  .nopop-badge .mark { width:30px; height:30px; flex:0 0 auto; display:block; }
+  .nopop-badge .word { font-size:1.15rem; line-height:1; }
+  .nopop-badge .word em { font-style:normal; color:#2dd4bf; }
+  .nopop-badge .sub { display:block; font-size:.62rem; font-weight:800; letter-spacing:.14em;
+    text-transform:uppercase; color:#aab1d4; margin-top:2px; text-align:left; }
+  .nopop-tagline { margin:2px auto 12px; color:#5eead4; font-weight:800; font-size:.92rem; letter-spacing:.01em; }
+  .nopop-footer { margin:16px auto 2px; color:#8f96bd; font-weight:700; font-size:.82rem; line-height:1.45; }
+  .nopop-footer b { color:#c3c8e6; }
+  .nopop-footer .dot { color:#2dd4bf; }
+
+  .picker-label { font-size: .74rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: #8f96bd; margin: 14px 0 8px; text-align: left; }
+  .song-list { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+  .song-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); color: #f4f6ff;
+    border-radius: 16px; padding: 10px 14px; min-height: 56px; }
+  .song-row .disc { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 999px; display: grid; place-items: center;
+    background: linear-gradient(145deg,#1f2438,#05070f); border: 1px solid rgba(255,255,255,.25); font-size: 1rem; }
+  .song-row .meta { flex: 1 1 auto; min-width: 0; }
+  .song-row .title { display: block; font-weight: 800; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .song-row .sub { display: block; font-size: .78rem; color: #aab1d4; font-weight: 600; }
+  .song-row .stars { color: #fbbf24; font-size: .8rem; letter-spacing: 1px; white-space: nowrap; }
+  .level-head { display:flex; align-items:baseline; gap:8px; margin:18px 0 8px; text-align:left; }
+  .level-head .lvl { font-weight:900; font-size:1.02rem; }
+  .level-head .lvl-sub { color:#8f96bd; font-weight:700; font-size:.78rem; flex:1; }
+  .level-head .lvl-stars { color:#fbbf24; font-weight:900; font-size:.85rem; white-space:nowrap; }
+  .level-head.locked { opacity:.55; }
+  .song-row.locked { opacity:.45; filter:grayscale(.7); }
+  .song-row .earned { color:#fbbf24; font-size:.95rem; letter-spacing:2px; white-space:nowrap; }
+  .song-row .earned .dim { color:#565d82; }
+  .win-stars { font-size:2.6rem; letter-spacing:8px; color:#fbbf24; line-height:1.1; margin:2px 0; }
+  .win-stars .dim { color:#3d4266; }
+  .unlock-note { display:inline-block; margin-top:10px; background:rgba(45,212,191,.16); color:#5eead4;
+    border:1px solid rgba(45,212,191,.5); font-weight:900; font-size:.88rem; padding:6px 16px; border-radius:999px; }
+  .unlock-note[hidden] { display:none; }
+  .break-note { margin-top:12px; color:#5eead4; font-weight:900; font-size:1rem; }
+  .break-note[hidden] { display:none; }
+  .song-row[aria-pressed="true"] { background: linear-gradient(90deg, rgba(45,212,191,.28), rgba(129,140,248,.28));
+    border-color: #2dd4bf; box-shadow: 0 0 0 1px #2dd4bf, 0 8px 24px rgba(45,212,191,.18); }
+
+  .picker { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .pick { border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.07); color: #e6e9fb;
+    border-radius: 999px; padding: 9px 16px; font-weight: 800; font-size: .92rem; min-height: 48px; }
+  .pick[aria-pressed="true"] { background: linear-gradient(90deg,#0d9488,#4f46e5); border-color: transparent; color: #fff; }
+
+  .big-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin-top: 20px;
+    background: linear-gradient(90deg,#0d9488,#4f46e5); color: #fff; border: 0;
+    font-size: 1.3rem; font-weight: 900; padding: 14px 52px; border-radius: 999px; min-height: 60px;
+    box-shadow: 0 14px 34px rgba(79,70,229,.45); }
+  .big-btn:active { transform: scale(.97); }
+  .big-btn svg { width: 20px; height: 20px; }
+  .ghost-btn { display: inline-flex; align-items: center; justify-content: center; margin-top: 10px; background: transparent; border: 0;
+    color: #c3c8e6; font-weight: 800; font-size: .95rem; padding: 10px 18px; min-height: 48px; border-radius: 999px;
+    text-decoration: underline; text-underline-offset: 3px; }
+  .btn-col { display: flex; flex-direction: column; align-items: center; }
+  #startOverlay .btn-col { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 4px;
+    background: linear-gradient(180deg, rgba(8,10,22,0), rgba(8,10,22,.92) 35%); }
+  .final-score { font-weight: 900; font-size: clamp(3.4rem, 16vw, 4.6rem); line-height: 1; margin: 4px 0 2px; }
+  .final-label { font-size: .78rem; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: #8f96bd; }
+  .stats { display: flex; justify-content: center; gap: 26px; margin: 18px 0 4px; flex-wrap: wrap; }
+  .stats div { text-align: center; }
+  .stats b { display: block; font-size: 1.5rem; line-height: 1.1; }
+  .stats span { font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: #8f96bd; }
+  .new-best { display: inline-block; margin-top: 10px; background: rgba(251,191,36,.16); color: #fcd34d;
+    border: 1px solid rgba(251,191,36,.5); font-weight: 900; font-size: .85rem; padding: 5px 14px; border-radius: 999px; }
+  .new-best[hidden] { display: none; }
+  .best-line { margin-top: 12px; color: #aab1d4; font-weight: 700; font-size: .9rem; }
+  .how { text-align: left; margin: 12px auto 0; max-width: 340px; padding: 0; list-style: none; color: #c3c8e6; font-weight: 600; font-size: .9rem; line-height: 1.45; }
+  .how li { padding: 3px 0; }
+  @media (prefers-reduced-motion: reduce) { .hud, .controls { transition: none; } }
+</style>
+</head>
+<body data-state="ready">
+<div class="stage">
+  <div class="board-wrap" id="boardWrap">
+    <canvas id="board" aria-label="Piano Tiles board. Tap black tiles, press and hold long tiles."></canvas>
+
+    <div class="hud" aria-live="off">
+      <span class="score" id="hudScore">0</span>
+      <span class="combo" id="hudCombo">combo ×1</span>
+      <span class="speed" id="hudSpeed">⚡2x</span>
+    </div>
+
+    <div class="controls">
+      <button class="icon-btn" id="soundBtn" type="button" aria-label="Turn sound off" aria-pressed="true">
+        <svg id="soundOnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg>
+        <svg id="soundOffIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="m16 9 6 6M22 9l-6 6"/></svg>
+      </button>
+      <button class="icon-btn" id="pauseBtn" type="button" aria-label="Pause game" hidden>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.5" height="14" rx="1.4"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.4"/></svg>
+      </button>
+    </div>
+
+    <!-- Song menu -->
+    <section class="overlay" id="startOverlay" aria-label="Song menu">
+      <div class="panel">
+        <div class="nopop-badge" aria-label="NoPop game">
+          <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+            <rect x="7" y="12" width="34" height="24" rx="5" fill="#0b0e1a" stroke="#f4f6ff" stroke-width="3"/>
+            <path d="M7 19h34" stroke="#f4f6ff" stroke-width="3"/>
+            <circle cx="13" cy="15.5" r="1.8" fill="#fb7185"/>
+            <rect x="14" y="25" width="20" height="4" rx="2" fill="#aab1d4"/>
+            <circle cx="24" cy="24" r="19" fill="none" stroke="#fb7185" stroke-width="4"/>
+            <path d="M11 37 37 11" stroke="#fb7185" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+          <span><span class="word">No<em>Pop</em></span><span class="sub">Ad-free games</span></span>
+        </div>
+        <h1 class="logo">Piano Tiles</h1>
+        <p class="nopop-tagline">No ads. No popups. Just play.</p>
+        <p class="tagline" style="margin-bottom:2px"><b>70 fast songs · 7 levels</b> — trending-style originals &amp; fast legends only. No slow songs!</p>
+        <p class="tagline">Every song starts at <b>2x speed</b> and ramps up <b>3x → 4x → 5x</b> as you play. Press &amp; hold long tiles — even a short press counts. Don’t tap white!</p>
+
+        <div class="picker-label" id="songLabel">Levels — finish a song to unlock the next level</div>
+        <input id="songSearch" type="search" placeholder="Search 70 fast songs or styles (Soda Pop, K-pop…)" aria-label="Search songs"
+          style="width:100%;min-height:48px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#f4f6ff;padding:10px 18px;font-size:1rem;font-weight:600;margin-bottom:6px;touch-action:manipulation" />
+        <div class="song-list" role="group" aria-labelledby="songLabel" id="songPicker"></div>
+
+
+        <div class="picker-label" id="longLabel">Long tiles</div>
+        <div class="picker" role="group" aria-labelledby="longLabel" id="longPicker">
+          <button class="pick" type="button" data-long="on" aria-pressed="true">On — hold sustained notes</button>
+          <button class="pick" type="button" data-long="off" aria-pressed="false">Off — tap every note</button>
+        </div>
+
+        <div class="picker-label" id="beatsLabel">Background beats</div>
+        <div class="picker" role="group" aria-labelledby="beatsLabel" id="beatsPicker">
+          <button class="pick" type="button" data-beats="on" aria-pressed="true">🥁 On — backing beat</button>
+          <button class="pick" type="button" data-beats="off" aria-pressed="false">Off — piano only</button>
+        </div>
+
+        <ul class="how">
+          <li>• Two thumbs work — hold a long tile with one, tap with the other.</li>
+          <li>• Long tiles are forgiving — let go early and the song keeps playing; you just score less.</li>
+          <li>• A backing beat matches each song’s style and builds up as speed rises — toggle it above.</li>
+          <li>• Speed ramps 2x → 3x → 4x → 5x during every song — watch the corner HUD.</li>
+          <li>• Finish a song for a 5-second break, then the next song starts automatically.</li>
+          <li>• Finish any song in a level to unlock the next level. Earn up to ★★★ per song — big combos earn more stars.</li>
+        </ul>
+
+        <p class="nopop-footer"><b>A NoPop game</b> <span class="dot">•</span> No ads. No popups. Just play.<br/>Free, offline, and interruption-free — always.</p>
+        <div class="btn-col">
+          <button class="big-btn" id="playBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+            Play
+          </button>
+          <div class="best-line" id="startBest" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section class="overlay" id="pauseOverlay" aria-label="Paused" hidden>
+      <div class="panel">
+        <h2>Paused</h2>
+        <div class="final-label">Score so far</div>
+        <div class="final-score" id="pauseScore">0</div>
+        <div class="btn-col">
+          <button class="big-btn" id="resumeBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+            Keep playing
+          </button>
+          <button class="ghost-btn" id="pauseBeatsBtn" type="button">🥁 Beats: On</button>
+          <button class="ghost-btn" id="pauseRestartBtn" type="button">Restart song</button>
+          <button class="ghost-btn" id="pauseQuitBtn" type="button">Song menu</button>
+        </div>
+        <p class="nopop-footer"><b>NoPop</b> <span class="dot">•</span> No ads. No popups. Just play.</p>
+      </div>
+    </section>
+
+    <!-- Game over -->
+    <section class="overlay" id="overOverlay" aria-label="Game over" hidden>
+      <div class="panel">
+        <h2 id="overTitle">Song over</h2>
+        <div class="win-stars" id="winStars" hidden></div>
+        <p id="overReason">A tile slipped past.</p>
+        <div><span class="unlock-note" id="unlockNote" hidden></span></div>
+        <p class="break-note" id="breakNote" hidden></p>
+        <div class="final-label">Score</div>
+        <div class="final-score" id="finalScore">0</div>
+        <span class="new-best" id="newBest" hidden>New best!</span>
+        <div class="stats">
+          <div><b id="statTiles">0</b><span>Tiles hit</span></div>
+          <div><b id="statCombo">0</b><span>Best combo</span></div>
+          <div><b id="statBest">0</b><span>Best score</span></div>
+        </div>
+        <div class="btn-col">
+          <button class="big-btn" id="nextBtn" type="button" hidden>Next song</button>
+          <button class="big-btn" id="againBtn" type="button">Play again</button>
+          <button class="ghost-btn" id="overQuitBtn" type="button">Cancel · Levels &amp; songs</button>
+        </div>
+        <p class="nopop-footer"><b>A NoPop game</b> <span class="dot">•</span> No ads. No popups. Just play.</p>
+      </div>
+    </section>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- Songs: [MIDI note, beats] — 70 fast songs, 7 levels ----
+     Fast numbers only: slow beginner/folk ballads were removed in v3.0.
+     Public-domain fast legends plus ORIGINAL tracks in trending styles.
+     "Soda Pop (Tribute)" and "Takedown (Tribute)" are original melodies
+     written for this game, NOT the copyrighted film songs.
+     Long-tile mode merges consecutive repeats of the same note and turns
+     sustained notes (≥1.5 beats) into press-and-hold tiles. */
+  function n(midi, beats) { return [midi, beats || 1]; }
+  var SONGS = {
+    elise: { title: "Für Elise", sub: "Beethoven", stars: 4, notes: [
+      n(76,.5),n(75,.5),n(76,.5),n(75,.5),n(76,.5),n(71,.5),n(74,.5),n(72,.5),
+      n(69),n(60,.5),n(64,.5),n(69,.5), n(71),n(64,.5),n(68,.5),n(71,.5),
+      n(72),n(64,.5),n(76,.5),n(75,.5),n(76,.5),n(75,.5),n(76,.5),n(71,.5),n(74,.5),n(72,.5),
+      n(69),n(60,.5),n(64,.5),n(69,.5), n(71),n(64,.5),n(72,.5),n(71,.5),n(69,2) ] },
+    saints: { title: "When the Saints Go Marching In", sub: "Traditional", stars: 2, notes: [
+      n(60),n(64),n(65),n(67,2), n(60),n(64),n(65),n(67,2),
+      n(60),n(64),n(65),n(67),n(64),n(60),n(64),n(62,2),
+      n(64),n(64),n(62),n(60),n(60),n(64),n(67),n(67),n(65,2),
+      n(64),n(65),n(67),n(64),n(60),n(62),n(60,3) ] },
+    yankee: { title: "Yankee Doodle", sub: "Traditional · simplified", stars: 3, notes: [
+      n(60),n(60),n(62),n(64),n(60),n(64),n(62),n(55),
+      n(60),n(60),n(62),n(64),n(60,2),n(59),
+      n(60),n(60),n(62),n(64),n(65),n(64),n(62),n(60),
+      n(55),n(57),n(59),n(60,3) ] },
+    minuet: { title: "Minuet in G", sub: "Petzold (Notebook for Anna Magdalena)", stars: 3, notes: [
+      n(74),n(67,.5),n(69,.5),n(71,.5),n(72,.5),n(74),n(67),n(67),
+      n(76),n(72,.5),n(74,.5),n(76,.5),n(77,.5),n(79),n(67),n(67),
+      n(72),n(74,.5),n(72,.5),n(71,.5),n(69,.5),n(71),n(72,.5),n(71,.5),n(69,.5),n(66,.5),
+      n(67,2),n(71,.5),n(67,.5),n(69,.5),n(71,.5),n(72),n(67,3) ] },
+    habanera: { title: "Habanera", sub: "Bizet · Carmen, simplified", stars: 4, notes: [
+      n(74,1.5),n(73,.5),n(72,.5),n(71,.5),n(70,.5),n(69,2),
+      n(74,1.5),n(73,.5),n(72,.5),n(71,.5),n(70,.5),n(69,2),
+      n(69,.5),n(72,.5),n(71,.5),n(69,.5),n(68,1.5),n(69,.5),n(71),n(72,2),
+      n(74,1.5),n(73,.5),n(72,.5),n(71,.5),n(70,.5),n(69,3) ] },
+    turkish: { title: "Turkish March", sub: "Mozart · simplified opening", stars: 4, notes: [
+      n(71,.5),n(69,.5),n(68,.5),n(69,.5),n(72), n(74,.5),n(72,.5),n(71,.5),n(72,.5),n(76),
+      n(77,.5),n(76,.5),n(75,.5),n(76,.5),n(71), n(72,.5),n(69,.5),n(71,.5),n(69,1.5),
+      n(71,.5),n(69,.5),n(68,.5),n(69,.5),n(72), n(74,.5),n(72,.5),n(71,.5),n(72,.5),n(76),
+      n(77,.5),n(76,.5),n(75,.5),n(76,.5),n(71), n(72,.5),n(69,.5),n(71,.5),n(69,2.5) ] },
+    moonlight: { title: "Moonlight Sonata", sub: "Beethoven · simplified arpeggios", stars: 4, notes: [
+      n(68,.5),n(61,.5),n(64,.5),n(68,.5),n(61,.5),n(64,.5),n(68,.5),n(61,.5),n(64,.5),
+      n(69,.5),n(61,.5),n(64,.5),n(69,.5),n(61,.5),n(64,.5),n(69,.5),n(61,.5),n(64,.5),
+      n(68,.5),n(62,.5),n(65,.5),n(68,.5),n(62,.5),n(65,.5),n(68,.5),n(62,.5),n(65,.5),
+      n(68,1.5),n(66,.5),n(64,.5),n(63,.5),n(64,2.5) ] },
+    /* Original K-pop-style battle track written for this game — a tribute in
+       spirit only, NOT the copyrighted film song of a similar name. */
+    takedown: { title: "Takedown (Tribute)", sub: "Original K-pop-style battle track", stars: 5, notes: [
+      n(69,.5),n(69,.5),n(69,.5),n(72,.5), n(76,1.5),n(74,.5),n(72,.5),n(71,.5),
+      n(69,.5),n(69,.5),n(69,.5),n(72,.5), n(74,1.5),n(72,.5),n(71,.5),n(69,.5),
+      n(67,.5),n(67,.5),n(69,.5),n(71,.5), n(72,1.5),n(71,.5),n(69,.5),n(67,.5),
+      n(64,.5),n(64,.5),n(67,.5),n(69,.5), n(71,2),n(69,.5),n(71,.5),
+      n(76,.5),n(76,.5),n(76,.5),n(74,.5), n(72,.5),n(74,.5),n(76,1.5),n(79,.5),
+      n(81,.5),n(81,.5),n(79,.5),n(76,.5), n(74,.5),n(72,.5),n(74,1.5),n(71,.5),
+      n(69,.5),n(69,.5),n(72,.5),n(74,.5), n(76,.5),n(74,.5),n(72,.5),n(71,.5),
+      n(69,.5),n(69,.5),n(69,1),n(76,1), n(74,.5),n(72,.5),n(71,.5),n(69,2.5) ] },
+    /* Original bubbly K-pop boy-band style track written for this game — a
+       tribute in spirit only, NOT the copyrighted film song. */
+    sodapop: { title: "Soda Pop (Tribute)", sub: "Original · bubbly K-pop boy-band style · featured", stars: 5, notes: [
+      n(72,.5),n(76,.5),n(79,.5),n(84,1),n(81,.5),n(79,.5),n(76,1),n(74,.5),
+      n(72,.5),n(76,.5),n(79,.5),n(81,1),n(79,.5),n(76,.5),n(74,1),n(72,.5),
+      n(74,.5),n(77,.5),n(81,.5),n(84,1),n(81,.5),n(79,.5),n(76,1),n(79,.5),
+      n(81,.5),n(79,.5),n(76,.5),n(74,.5),n(72,1.5),n(74,.5),n(76,.5),n(79,.5),
+      n(84,.5),n(84,.5),n(81,.5),n(79,.5),n(81,1),n(79,.5),n(76,.5),n(74,.5),
+      n(76,.5),n(79,.5),n(81,.5),n(84,1),n(86,.5),n(84,.5),n(81,1),n(79,.5),
+      n(81,.5),n(79,.5),n(76,.5),n(79,.5),n(84,1),n(81,.5),n(79,.5),n(76,.5),
+      n(74,.5),n(76,.5),n(79,.5),n(76,.5),n(72,1),n(74,.5),n(76,1),n(72,2.5) ] },
+    /* ---- Level 6 · World Tour: traditional folk melodies (public domain) ---- */
+    cucaracha: { title: "La Cucaracha", sub: "Mexico · Spanish folk", stars: 2, notes: [
+      n(60,.5),n(60,.5),n(60,.5),n(65),n(69,2), n(60,.5),n(60,.5),n(60,.5),n(65),n(69,2),
+      n(65),n(65),n(64),n(64),n(62),n(62),n(60,2),
+      n(60,.5),n(60,.5),n(60,.5),n(65),n(69,2), n(60,.5),n(60,.5),n(60,.5),n(65),n(69,2),
+      n(65),n(65),n(64),n(64),n(62),n(62),n(60),n(62),n(64),n(65),n(67),n(65),n(64),n(62),n(60,3) ] },
+    korobeiniki: { title: "Korobeiniki", sub: "Russia · traditional folk", stars: 4, notes: [
+      n(76),n(71,.5),n(72,.5),n(74),n(72,.5),n(71,.5),n(69),n(69,.5),n(72,.5),n(76),n(74,.5),n(72,.5),
+      n(71,1.5),n(72,.5),n(74),n(76),n(72),n(69),n(69,2),
+      n(74),n(77,.5),n(81,.5),n(79,.5),n(77,.5),n(76,1.5),n(72,.5),n(76),n(74,.5),n(72,.5),
+      n(71,1.5),n(72,.5),n(74),n(76),n(72),n(69),n(69,3) ] },
+    bellaciao: { title: "Bella Ciao", sub: "Italy · traditional folk", stars: 4, notes: [
+      n(64,.5),n(69),n(71,.5),n(72),n(69,1.5), n(64,.5),n(69),n(71,.5),n(72),n(69,1.5),
+      n(64,.5),n(69),n(71,.5),n(72),n(71,.5),n(69,.5),n(72,.5),n(71,.5),n(69,1.5),
+      n(76,.5),n(76,.5),n(76,.5),n(74,.5),n(76),n(77),n(77,1.5),
+      n(77,.5),n(76,.5),n(74,.5),n(77),n(76,1.5), n(74,.5),n(72,.5),n(71,.5),n(76),n(71,.5),n(72,.5),n(69,2),
+      n(64,.5),n(69),n(71,.5),n(72),n(69,1.5), n(64,.5),n(69),n(71,.5),n(72),n(69,1.5),
+      n(64,.5),n(69),n(71,.5),n(72),n(71,.5),n(69,.5),n(72,.5),n(71,.5),n(69,1.5),
+      n(81,.5),n(79,.5),n(77,.5),n(81),n(76,1.5), n(74,.5),n(72,.5),n(71,.5),n(76),n(71,.5),n(72,.5),n(69,3) ] },
+    /* ---- Level 7 · Trend Mix: ORIGINAL tracks in trending styles.
+       Written for this game; no copyrighted melodies are used. ---- */
+    kpopglow: { title: "K-Pop Glow (Original)", sub: "Original · K-pop style", stars: 5, notes: [
+      n(72,.5),n(76,.5),n(79,.5),n(76,.5),n(81,1.5),n(79,.5),n(76,.5),n(74,.5),
+      n(72,.5),n(76,.5),n(79,.5),n(76,.5),n(74,1.5),n(72,.5),n(74,.5),n(76,.5),
+      n(77,.5),n(77,.5),n(76,.5),n(74,.5),n(72,1.5),n(74,.5),n(76,.5),n(79,.5),
+      n(81,.5),n(81,.5),n(79,.5),n(76,.5),n(74,1.5),n(76,.5),n(79,.5),n(84,1),
+      n(84,.5),n(81,.5),n(79,.5),n(76,.5),n(81,1.5),n(79,.5),n(76,.5),n(74,.5),
+      n(72,.5),n(74,.5),n(76,.5),n(79,.5),n(81,.5),n(79,.5),n(76,.5),n(74,.5),
+      n(72,.5),n(72,.5),n(76,1),n(79,1),n(76,.5),n(74,.5),n(72,2.5) ] },
+    afrobeats: { title: "Afrobeats Bounce (Original)", sub: "Original · Afrobeats style", stars: 4, notes: [
+      n(69,.5),n(72,.5),n(76,1),n(74,.5),n(72,.5),n(69,1),n(67,.5),n(69,.5),
+      n(72,.5),n(76,.5),n(79,1),n(76,.5),n(74,.5),n(72,1.5),n(69,.5),
+      n(69,.5),n(72,.5),n(76,1),n(74,.5),n(72,.5),n(69,1),n(64,.5),n(67,.5),
+      n(69,.5),n(72,.5),n(74,1),n(72,.5),n(69,.5),n(67,1.5),n(69,.5),
+      n(76,.5),n(79,.5),n(81,1),n(79,.5),n(76,.5),n(74,1),n(72,.5),n(74,.5),
+      n(76,.5),n(74,.5),n(72,.5),n(69,.5),n(72,1),n(74,.5),n(76,.5),n(69,2.5) ] },
+    latinfiesta: { title: "Latin Fiesta (Original)", sub: "Original · Latin pop style", stars: 5, notes: [
+      n(69,.5),n(72,.5),n(76,.5),n(75,.5),n(76,1),n(72,.5),n(69,.5),n(72,.5),
+      n(74,.5),n(76,.5),n(79,.5),n(76,.5),n(74,1),n(71,.5),n(72,.5),n(74,.5),
+      n(69,.5),n(72,.5),n(76,.5),n(75,.5),n(76,1),n(81,.5),n(79,.5),n(76,.5),
+      n(74,.5),n(72,.5),n(74,.5),n(71,.5),n(72,1.5),n(69,.5),n(71,.5),
+      n(72,.5),n(76,.5),n(81,.5),n(79,.5),n(76,1),n(79,.5),n(81,.5),n(84,1),
+      n(81,.5),n(79,.5),n(76,.5),n(74,.5),n(72,.5),n(74,.5),n(76,.5),n(72,.5),
+      n(69,.5),n(69,.5),n(72,1),n(76,1),n(74,.5),n(72,.5),n(69,2.5) ] },
+    khaleeji: { title: "Khaleeji Groove (Original)", sub: "Original · Arabic/Khaleeji style", stars: 5, notes: [
+      n(62,.5),n(63,.5),n(66,1),n(67,.5),n(66,.5),n(63,1),n(62,.5),n(63,.5),
+      n(66,.5),n(69,.5),n(70,1),n(69,.5),n(67,.5),n(66,1.5),n(63,.5),
+      n(62,.5),n(63,.5),n(66,1),n(67,.5),n(69,.5),n(72,1),n(70,.5),n(69,.5),
+      n(67,.5),n(66,.5),n(63,.5),n(62,.5),n(63,1.5),n(62,.5),n(63,.5),
+      n(74,.5),n(72,.5),n(70,.5),n(69,.5),n(72,1),n(70,.5),n(69,.5),n(67,.5),
+      n(66,.5),n(69,.5),n(70,.5),n(72,.5),n(74,1),n(72,.5),n(70,.5),n(69,.5),
+      n(67,.5),n(66,.5),n(63,1),n(66,1),n(63,.5),n(62,2.5) ] },
+    bollywood: { title: "Bollywood Sparkle (Original)", sub: "Original · Bollywood style", stars: 5, notes: [
+      n(74,.5),n(78,.5),n(81,.5),n(79,.5),n(78,1),n(74,.5),n(78,.5),n(81,.5),
+      n(83,.5),n(81,.5),n(79,.5),n(78,.5),n(76,1),n(74,.5),n(76,.5),n(78,.5),
+      n(74,.5),n(78,.5),n(81,.5),n(79,.5),n(78,1),n(86,.5),n(83,.5),n(81,.5),
+      n(79,.5),n(78,.5),n(79,.5),n(76,.5),n(74,1.5),n(76,.5),n(78,.5),
+      n(81,.5),n(83,.5),n(86,.5),n(83,.5),n(81,1),n(83,.5),n(86,.5),n(88,1),
+      n(86,.5),n(83,.5),n(81,.5),n(79,.5),n(78,.5),n(79,.5),n(81,.5),n(78,.5),
+      n(74,.5),n(74,.5),n(78,1),n(81,1),n(79,.5),n(78,.5),n(74,2.5) ] },
+    /* ---- v2.0: 67 new ORIGINAL tracks (seeded generator, baked in) ---- */
+    paperplane: { title: "Paper Plane (Original)", sub: "Original · indie pop", stars: 3, notes: [
+      n(73),n(78),n(78,1.5),n(80,0.5),n(78),n(76),n(73),n(76,2),
+      n(73),n(76),n(73),n(80),n(76,0.5),n(73,0.5),n(71),n(73,2),
+      n(76,0.5),n(80,0.5),n(78),n(83,0.5),n(80,0.5),n(78),n(76),n(78,2),
+      n(76,0.5),n(80,0.5),n(80,0.5),n(83,0.5),n(80),n(76),n(76),n(76,2),
+      n(73,0.5),n(78,0.5),n(78),n(80,0.5),n(80,0.5),n(76),n(71),n(76,1.5),
+      n(71),n(73),n(73),n(76),n(73),n(71,0.5),n(68,0.5),n(71,2),
+      n(76),n(80,0.5),n(80,0.5),n(83),n(80),n(78),n(76,0.5),n(78,2),
+      n(76),n(80),n(80),n(73,2.5) ] },
+    coralbay: { title: "Coral Bay (Original)", sub: "Original · tropical house style", stars: 3, notes: [
+      n(74),n(72,0.5),n(69,0.5),n(67),n(69),n(74,0.5),n(69,0.5),n(67,2),
+      n(74),n(72,0.5),n(69,0.5),n(67),n(69),n(74),n(69),n(67,1.5),
+      n(69,0.5),n(67,0.5),n(67),n(65,0.5),n(65,0.5),n(67),n(65,0.5),n(65,2),
+      n(74),n(77),n(74),n(74),n(74,0.5),n(79,0.5),n(79,0.5),n(72,2),
+      n(77),n(74),n(69),n(69),n(72),n(77,0.5),n(72,0.5),n(69,2),
+      n(74),n(72),n(69,1.5),n(69,0.5),n(69,0.5),n(74,0.5),n(69),n(67,2),
+      n(69),n(69),n(65),n(65),n(65,0.5),n(69,0.5),n(65,0.5),n(74,2.5) ] },
+    mountainecho: { title: "Mountain Echo (Original)", sub: "Original · folk pop", stars: 3, notes: [
+      n(73,0.5),n(73,0.5),n(71),n(71,0.5),n(69,0.5),n(66),n(64,0.5),n(64,2),
+      n(73),n(73),n(71,1.5),n(71,0.5),n(69,0.5),n(66,0.5),n(64,0.5),n(64,2),
+      n(73),n(73,0.5),n(71,0.5),n(71),n(67),n(64,0.5),n(64,0.5),n(64,1.5),
+      n(73,0.5),n(74,0.5),n(74),n(73,0.5),n(71,0.5),n(67),n(74),n(73,2),
+      n(71,0.5),n(71,0.5),n(69,0.5),n(69,0.5),n(67),n(64),n(64),n(64,2),
+      n(73),n(76,0.5),n(73,0.5),n(74),n(73),n(69),n(67),n(67,2),
+      n(73),n(73),n(71),n(71),n(71,0.5),n(66,0.5),n(64,0.5),n(66,1.5),
+      n(71,0.5),n(71,0.5),n(69),n(73,2.5) ] },
+    fireflydance: { title: "Firefly Dance (Original)", sub: "Original · dream pop", stars: 3, notes: [
+      n(71,0.5),n(74,0.5),n(76),n(74,0.5),n(76,0.5),n(78),n(76),n(78,1.5),
+      n(69),n(71),n(73,1.5),n(71,0.5),n(73,0.5),n(73,0.5),n(74),n(74,2),
+      n(71),n(74,0.5),n(76,0.5),n(74),n(76),n(78),n(76,0.5),n(78,1.5),
+      n(69),n(71),n(74),n(73),n(74),n(76,0.5),n(73,0.5),n(71,2),
+      n(71,0.5),n(74,0.5),n(76),n(74,0.5),n(76,0.5),n(78),n(76),n(78,2),
+      n(69,0.5),n(74,0.5),n(74),n(73,0.5),n(74,0.5),n(78),n(74),n(76,1.5),
+      n(71,0.5),n(74,0.5),n(76,0.5),n(74,0.5),n(76),n(78),n(78),n(78,2),
+      n(74,0.5),n(78,0.5),n(80),n(71,2.5) ] },
+    midnightmetro: { title: "Midnight Metro (Original)", sub: "Original · synth pop", stars: 4, notes: [
+      n(70),n(72),n(72,0.5),n(69,0.5),n(70),n(72,0.5),n(76,0.5),n(77,2),
+      n(69,0.5),n(72,0.5),n(70),n(69,0.5),n(70,0.5),n(74),n(76,0.5),n(77,1.5),
+      n(69),n(67,0.5),n(69,0.5),n(67,0.5),n(67,0.5),n(69),n(72),n(76,2),
+      n(67),n(69,0.5),n(69,0.5),n(65,0.5),n(67,0.5),n(69),n(72,0.5),n(70,2),
+      n(72,0.5),n(72),n(72,0.5),n(69),n(69),n(72),n(76),n(77,2),
+      n(69,0.5),n(69,0.5),n(67,0.5),n(65,0.5),n(67),n(67),n(70),n(74,2),
+      n(74,0.5),n(74,0.5),n(72),n(70,0.5),n(72,0.5),n(74),n(77),n(79,2),
+      n(70,0.5),n(70),n(70,0.5),n(67),n(69),n(70),n(72),n(70,2),
+      n(74),n(76),n(76,0.5),n(72,0.5),n(74),n(76,0.5),n(77,0.5),n(70,2.5) ] },
+    velvetstorm: { title: "Velvet Storm (Original)", sub: "Original · alt pop", stars: 4, notes: [
+      n(72,0.5),n(71,0.5),n(69),n(72,0.5),n(72,0.5),n(75),n(71,0.5),n(69,1.5),
+      n(69,0.5),n(69,0.5),n(66,0.5),n(71,0.5),n(71),n(71),n(67),n(64,2),
+      n(72,0.5),n(75),n(72,0.5),n(76),n(78),n(78,0.5),n(75,0.5),n(72,2),
+      n(76,0.5),n(75),n(72,0.5),n(76),n(76),n(78),n(75,0.5),n(72,1.5),
+      n(71,0.5),n(67,0.5),n(66),n(69,0.5),n(69,0.5),n(71),n(67,0.5),n(66,2),
+      n(75,0.5),n(75,0.5),n(72,0.5),n(76,0.5),n(76),n(79),n(75),n(72,1.5),
+      n(75),n(75,0.5),n(72,0.5),n(76,0.5),n(76,0.5),n(78),n(75,0.5),n(72,2),
+      n(75,0.5),n(75,0.5),n(71),n(75,0.5),n(75,0.5),n(76),n(72),n(72,2.5) ] },
+    crystalfalls: { title: "Crystal Falls (Original)", sub: "Original · cinematic piano", stars: 4, notes: [
+      n(74,0.5),n(76,0.5),n(77),n(79,0.5),n(77,0.5),n(77),n(81,0.5),n(79,2),
+      n(76,0.5),n(77,0.5),n(79),n(81,0.5),n(79,0.5),n(79),n(84,0.5),n(79,2),
+      n(74),n(76,0.5),n(77,0.5),n(79,0.5),n(77,0.5),n(77),n(81,0.5),n(79,2),
+      n(79,0.5),n(79,0.5),n(83,0.5),n(83,0.5),n(81),n(81),n(76,0.5),n(74,2),
+      n(72,0.5),n(74),n(76,0.5),n(77),n(76),n(77),n(79,0.5),n(77,1.5),
+      n(77,0.5),n(79,0.5),n(79,0.5),n(81,0.5),n(79),n(79),n(81),n(81,2),
+      n(72),n(74,0.5),n(76,0.5),n(77,0.5),n(76,0.5),n(77),n(77,0.5),n(77,1.5),
+      n(72,0.5),n(76,0.5),n(77,0.5),n(77,0.5),n(76),n(76),n(74,0.5),n(74,2),
+      n(72,0.5),n(76,0.5),n(77),n(74,2.5) ] },
+    neonalley: { title: "Neon Alley (Original)", sub: "Original · synthwave style", stars: 4, notes: [
+      n(74),n(69),n(69,0.5),n(64,0.5),n(64),n(67),n(69),n(71,2),
+      n(71),n(67),n(67,0.5),n(64,0.5),n(64),n(64,0.5),n(67,0.5),n(69,2),
+      n(76,0.5),n(74,0.5),n(74),n(69,0.5),n(69,0.5),n(71),n(74,0.5),n(76,2),
+      n(74),n(67),n(69,0.5),n(64,0.5),n(64),n(67,0.5),n(76,0.5),n(74,2),
+      n(67,0.5),n(64,0.5),n(64,0.5),n(64,0.5),n(64),n(64),n(64,0.5),n(67,2),
+      n(76,0.5),n(71,0.5),n(71),n(67,0.5),n(64,0.5),n(69),n(71),n(74,2),
+      n(69),n(64,0.5),n(64,0.5),n(64,0.5),n(64,0.5),n(64),n(64,0.5),n(67,2),
+      n(71),n(67,0.5),n(67,0.5),n(64,0.5),n(64,0.5),n(64),n(71),n(74,1.5),
+      n(69),n(64),n(64,0.5),n(64,0.5),n(64),n(64,0.5),n(64),n(62,2.5) ] },
+    desertwind: { title: "Desert Wind (Original)", sub: "Original · cinematic", stars: 4, notes: [
+      n(70),n(67,0.5),n(69,0.5),n(67,0.5),n(66,0.5),n(67),n(63,0.5),n(63,2),
+      n(70),n(67),n(70,0.5),n(67,0.5),n(63),n(67,0.5),n(66,0.5),n(63,1.5),
+      n(70,0.5),n(66),n(69,0.5),n(67),n(66),n(67),n(63),n(63,2),
+      n(72,0.5),n(70,0.5),n(72),n(70,0.5),n(69,0.5),n(70),n(72),n(70,2),
+      n(70),n(69),n(67,0.5),n(67,0.5),n(66),n(67,0.5),n(63,0.5),n(63,2),
+      n(72),n(70,0.5),n(74,0.5),n(72,0.5),n(70,0.5),n(70),n(67,0.5),n(67,1.5),
+      n(69,0.5),n(67,0.5),n(69,0.5),n(67,0.5),n(66),n(67),n(63),n(63,2),
+      n(67),n(63,0.5),n(67,0.5),n(63,0.5),n(62,0.5),n(63),n(72),n(70,2.5) ] },
+    emeraldlights: { title: "Emerald Lights (Original)", sub: "Original · dance pop", stars: 4, notes: [
+      n(73),n(74,0.5),n(73,0.5),n(74,0.5),n(78,0.5),n(76),n(73,0.5),n(69,2),
+      n(76,0.5),n(78,0.5),n(76,0.5),n(78,0.5),n(81),n(81),n(76,0.5),n(74,2),
+      n(69,0.5),n(71),n(69,0.5),n(71),n(74),n(74,0.5),n(69,0.5),n(66,2),
+      n(74,0.5),n(76),n(74,0.5),n(76),n(79),n(78,0.5),n(74),n(71,2),
+      n(73),n(76),n(73,0.5),n(74,0.5),n(78),n(76,0.5),n(71,0.5),n(69,2),
+      n(76,0.5),n(78,0.5),n(76),n(78,0.5),n(81,0.5),n(79),n(74,0.5),n(74,2),
+      n(76,0.5),n(78),n(76,0.5),n(78),n(81),n(79,0.5),n(76,0.5),n(73,2),
+      n(73,0.5),n(74,0.5),n(73),n(74,0.5),n(78,0.5),n(76),n(74),n(73,2.5) ] },
+    thunderrun: { title: "Thunder Run (Original)", sub: "Original · battle pop", stars: 5, notes: [
+      n(72,0.5),n(76,0.5),n(75,0.5),n(71,0.5),n(75),n(76),n(75,0.5),n(78,1.5),
+      n(72,0.5),n(76,0.5),n(75,0.5),n(71,0.5),n(76,0.5),n(76,0.5),n(75),n(78,2),
+      n(76,0.5),n(79,0.5),n(78,0.5),n(75,0.5),n(78),n(79),n(78),n(81,1.5),
+      n(76,0.5),n(81,0.5),n(78),n(75,0.5),n(78,0.5),n(79),n(75),n(72,2),
+      n(75,0.5),n(76,0.5),n(75,0.5),n(71,0.5),n(75),n(78),n(75),n(78,2),
+      n(75,0.5),n(78,0.5),n(78,0.5),n(72,0.5),n(76,0.5),n(78,0.5),n(75),n(79,2),
+      n(75),n(78,0.5),n(78,0.5),n(71),n(76),n(78,0.5),n(76,0.5),n(79,2),
+      n(75,0.5),n(76,0.5),n(75,0.5),n(72,0.5),n(76,0.5),n(79,0.5),n(75),n(75,2),
+      n(75),n(76,0.5),n(76,0.5),n(72),n(76),n(78,0.5),n(78,0.5),n(72,2.5) ] },
+    dragonflight: { title: "Dragon Flight (Original)", sub: "Original · epic pop", stars: 5, notes: [
+      n(70,0.5),n(72,0.5),n(69),n(69,0.5),n(69,0.5),n(69),n(70,0.5),n(67,2),
+      n(69,0.5),n(70,0.5),n(69),n(69,0.5),n(70,0.5),n(69),n(70),n(67,1.5),
+      n(70,0.5),n(74,0.5),n(70,0.5),n(70,0.5),n(70,0.5),n(70,0.5),n(72),n(70,2),
+      n(69,0.5),n(70,0.5),n(65),n(69,0.5),n(67,0.5),n(69),n(72),n(69,2),
+      n(74),n(76),n(72,1.5),n(72,0.5),n(72,0.5),n(72,0.5),n(72),n(70,2),
+      n(70),n(72),n(69,1.5),n(69,0.5),n(69),n(67,0.5),n(70,0.5),n(67,2),
+      n(70),n(74),n(69,1.5),n(69,0.5),n(69,0.5),n(70,0.5),n(70,0.5),n(65,1.5),
+      n(72,0.5),n(74,0.5),n(70),n(70,0.5),n(70,0.5),n(70),n(72,0.5),n(70,1.5),
+      n(74,0.5),n(77,0.5),n(70,0.5),n(72,0.5),n(72),n(74),n(74,0.5),n(70,2),
+      n(70),n(72,0.5),n(69,0.5),n(69),n(69),n(70,0.5),n(72,0.5),n(70,2.5) ] },
+    diamondrush: { title: "Diamond Rush (Original)", sub: "Original · hyper pop style", stars: 5, notes: [
+      n(76),n(79,0.5),n(83,0.5),n(81),n(76),n(79),n(76),n(79,1.5),
+      n(71,0.5),n(76,0.5),n(79),n(76,0.5),n(71,0.5),n(74),n(71,0.5),n(71,1.5),
+      n(79,0.5),n(81,0.5),n(86,0.5),n(83,0.5),n(79),n(81),n(79,0.5),n(81,2),
+      n(74),n(74),n(79,1.5),n(76,0.5),n(71,0.5),n(74,0.5),n(79,0.5),n(76,2),
+      n(74),n(79,0.5),n(81,0.5),n(79),n(74),n(76),n(74,0.5),n(74,2),
+      n(76,0.5),n(76,0.5),n(83),n(81,0.5),n(76,0.5),n(76),n(79,0.5),n(79,2),
+      n(79,0.5),n(81,0.5),n(86),n(81,0.5),n(79,0.5),n(79),n(79),n(81,2),
+      n(79,0.5),n(79,0.5),n(83),n(83,0.5),n(74,0.5),n(79),n(79,0.5),n(76,2),
+      n(79),n(81),n(83,1.5),n(83,0.5),n(79,0.5),n(81,0.5),n(79,0.5),n(79,2),
+      n(79,0.5),n(81,0.5),n(86,0.5),n(88,2.5) ] },
+    phantomwaltz: { title: "Phantom Waltz (Original)", sub: "Original · dark waltz", stars: 5, notes: [
+      n(70),n(73,0.5),n(74,0.5),n(73),n(76),n(73,0.5),n(74,0.5),n(73,1.5),
+      n(73,0.5),n(74,0.5),n(74,0.5),n(76,0.5),n(77),n(74),n(76),n(74,1.5),
+      n(73,0.5),n(74,0.5),n(76,0.5),n(74,0.5),n(77),n(74),n(76),n(74,1.5),
+      n(74,0.5),n(76,0.5),n(76),n(76,0.5),n(79,0.5),n(76),n(73,0.5),n(70,1.5),
+      n(70,0.5),n(73,0.5),n(74,0.5),n(73,0.5),n(76),n(70),n(74,0.5),n(74,1.5),
+      n(70,0.5),n(73,0.5),n(74),n(70,0.5),n(76,0.5),n(73),n(74,0.5),n(73,1.5),
+      n(69),n(70,0.5),n(70,0.5),n(69),n(74),n(70,0.5),n(73,0.5),n(69,1.5),
+      n(70),n(73),n(74,1.5),n(73,0.5),n(76,0.5),n(73,0.5),n(73),n(70,2),
+      n(67,0.5),n(69,0.5),n(70,0.5),n(67,0.5),n(70),n(69),n(70,0.5),n(70,2.5) ] },
+    solarflare: { title: "Solar Flare (Original)", sub: "Original · EDM style", stars: 5, notes: [
+      n(75,0.5),n(80,0.5),n(80,0.5),n(84,0.5),n(84,0.5),n(84,0.5),n(82),n(84,2),
+      n(75),n(80,0.5),n(80,0.5),n(82),n(84),n(84),n(82),n(82,2),
+      n(77,0.5),n(82,0.5),n(82,0.5),n(84,0.5),n(84),n(84),n(84,0.5),n(84,2),
+      n(75),n(80),n(80,1.5),n(84,0.5),n(84,0.5),n(82,0.5),n(77,0.5),n(75,2),
+      n(77,0.5),n(82,0.5),n(82,0.5),n(84,0.5),n(84),n(84),n(84),n(84,2),
+      n(75),n(80),n(80,1.5),n(84,0.5),n(84,0.5),n(84,0.5),n(82),n(84,1.5),
+      n(75,0.5),n(75,0.5),n(77),n(82,0.5),n(84,0.5),n(82),n(80,0.5),n(82,2),
+      n(80,0.5),n(84,0.5),n(84,0.5),n(84,0.5),n(84),n(84),n(77),n(75,2),
+      n(75,0.5),n(80,0.5),n(80,0.5),n(82,0.5),n(84),n(84),n(82),n(84,2),
+      n(80,0.5),n(84,0.5),n(84,0.5),n(84,0.5),n(84),n(84),n(84,0.5),n(75,2.5) ] },
+    ultraviolet: { title: "Ultraviolet (Original)", sub: "Original · future bass style", stars: 5, notes: [
+      n(73,0.5),n(71,0.5),n(71),n(74,0.5),n(73,0.5),n(73),n(71),n(71,2),
+      n(71),n(69,0.5),n(69,0.5),n(73),n(71),n(71),n(69,0.5),n(71,1.5),
+      n(73),n(71,0.5),n(71,0.5),n(74),n(73),n(71),n(71),n(71,1.5),
+      n(71,0.5),n(69,0.5),n(67),n(73,0.5),n(71,0.5),n(71),n(74,0.5),n(73,2),
+      n(73,0.5),n(71,0.5),n(71),n(74,0.5),n(73,0.5),n(73),n(69),n(71,2),
+      n(71),n(69),n(69,1.5),n(73,0.5),n(71,0.5),n(71,0.5),n(69,0.5),n(69,1.5),
+      n(69),n(67),n(67,1.5),n(73,0.5),n(69,0.5),n(69,0.5),n(66,0.5),n(67,2),
+      n(71,0.5),n(71,0.5),n(69),n(73,0.5),n(69,0.5),n(71),n(74),n(73,1.5),
+      n(76,0.5),n(73,0.5),n(73,0.5),n(76,0.5),n(76,0.5),n(76,0.5),n(74),n(74,2),
+      n(76,0.5),n(74,0.5),n(74,0.5),n(78,0.5),n(76),n(76),n(74,0.5),n(73,2.5) ] },
+    andesflute: { title: "Andes Flute (Original)", sub: "Original · Andean folk style", stars: 3, notes: [
+      n(72,0.5),n(74,0.5),n(79),n(74,0.5),n(79,0.5),n(74),n(72,0.5),n(69,1.5),
+      n(72),n(74),n(77,1.5),n(74,0.5),n(79,0.5),n(77,0.5),n(72,0.5),n(69,2),
+      n(72,0.5),n(74,0.5),n(79),n(74,0.5),n(79,0.5),n(74),n(72),n(69,2),
+      n(69),n(74),n(79,1.5),n(72,0.5),n(79,0.5),n(74,0.5),n(74),n(74,2),
+      n(72,0.5),n(74,0.5),n(81,0.5),n(74,0.5),n(79),n(74),n(72,0.5),n(69,1.5),
+      n(77),n(79),n(84),n(79),n(84),n(79,0.5),n(74,0.5),n(72,1.5),
+      n(69),n(72),n(77,1.5),n(72,0.5),n(77,0.5),n(72,0.5),n(69),n(72,2.5) ] },
+    celticmeadow: { title: "Celtic Meadow (Original)", sub: "Original · Irish folk style", stars: 3, notes: [
+      n(71),n(71),n(67),n(65),n(67),n(67,0.5),n(67,0.5),n(65,2),
+      n(74),n(74),n(71,1.5),n(67,0.5),n(71,0.5),n(71,0.5),n(71),n(69,1.5),
+      n(71),n(71),n(67,1.5),n(65,0.5),n(67,0.5),n(67,0.5),n(67,0.5),n(65,2),
+      n(71,0.5),n(71,0.5),n(67,0.5),n(65,0.5),n(67),n(65),n(74),n(71,2),
+      n(67),n(65),n(64),n(64),n(64),n(64,0.5),n(64,0.5),n(62,2),
+      n(65,0.5),n(67,0.5),n(64),n(62,0.5),n(64,0.5),n(64),n(64),n(62,2),
+      n(69),n(69),n(65,1.5),n(64,0.5),n(65,0.5),n(67,0.5),n(65),n(65,1.5),
+      n(71,0.5),n(71,0.5),n(67),n(71,2.5) ] },
+    saharacaravan: { title: "Sahara Caravan (Original)", sub: "Original · North African folk style", stars: 4, notes: [
+      n(70,0.5),n(72),n(75,0.5),n(78),n(75),n(78,0.5),n(81,0.5),n(82,1.5),
+      n(74),n(70,0.5),n(74,0.5),n(74,0.5),n(74,0.5),n(74),n(78,0.5),n(79,2),
+      n(72,0.5),n(72),n(75,0.5),n(78),n(75),n(78),n(81),n(82,2),
+      n(74),n(69,0.5),n(72,0.5),n(74,0.5),n(72,0.5),n(74),n(72,0.5),n(70,2),
+      n(74,0.5),n(75),n(79,0.5),n(81),n(79),n(82,0.5),n(84,0.5),n(86,2),
+      n(78),n(75),n(79,0.5),n(81,0.5),n(79),n(81),n(86,0.5),n(86,2),
+      n(78),n(74,0.5),n(78,0.5),n(79,0.5),n(78,0.5),n(79),n(82,0.5),n(84,1.5),
+      n(75),n(74),n(78,0.5),n(79,0.5),n(78),n(79,0.5),n(72,0.5),n(70,2),
+      n(70,0.5),n(72),n(75,0.5),n(78),n(75),n(78,0.5),n(82),n(82,2.5) ] },
+    seoulstarlight: { title: "Seoul Starlight (Original)", sub: "Original · K-pop style", stars: 5, notes: [
+      n(73),n(73,0.5),n(76,0.5),n(78),n(76),n(80,0.5),n(83,0.5),n(83,2),
+      n(80,0.5),n(78,0.5),n(80,0.5),n(83,0.5),n(80),n(85),n(85),n(85,1.5),
+      n(78,0.5),n(76,0.5),n(83),n(83,0.5),n(80,0.5),n(85),n(85,0.5),n(85,2),
+      n(80,0.5),n(78,0.5),n(80,0.5),n(83,0.5),n(80),n(85),n(76,0.5),n(73,2),
+      n(73,0.5),n(73,0.5),n(76,0.5),n(78,0.5),n(76),n(80),n(83),n(83,2),
+      n(76),n(76,0.5),n(78,0.5),n(80),n(76),n(83),n(85),n(85,2),
+      n(76,0.5),n(73,0.5),n(76,0.5),n(80,0.5),n(73,0.5),n(80,0.5),n(85),n(83,2),
+      n(76,0.5),n(68,0.5),n(71),n(73,0.5),n(71,0.5),n(76),n(76,0.5),n(73,1.5),
+      n(78,0.5),n(76,0.5),n(80),n(83,0.5),n(80,0.5),n(85),n(85,0.5),n(85,1.5),
+      n(76,0.5),n(73,0.5),n(73,0.5),n(73,2.5) ] },
+    busanbreeze: { title: "Busan Breeze (Original)", sub: "Original · K-pop style", stars: 4, notes: [
+      n(71,0.5),n(74,0.5),n(71,0.5),n(74,0.5),n(69),n(64),n(69,0.5),n(71,2),
+      n(66,0.5),n(69,0.5),n(66),n(66,0.5),n(64,0.5),n(62),n(66),n(66,2),
+      n(66),n(69,0.5),n(66,0.5),n(69,0.5),n(64,0.5),n(62),n(64,0.5),n(66,2),
+      n(74,0.5),n(76,0.5),n(74,0.5),n(76,0.5),n(71),n(66),n(74),n(69,2),
+      n(76,0.5),n(81,0.5),n(76),n(81,0.5),n(74,0.5),n(69),n(74,0.5),n(76,2),
+      n(69,0.5),n(69),n(66,0.5),n(69),n(64),n(62),n(62,0.5),n(69,2),
+      n(76,0.5),n(81,0.5),n(76),n(76,0.5),n(71,0.5),n(69),n(74),n(76,2),
+      n(69,0.5),n(71,0.5),n(66),n(69,0.5),n(64,0.5),n(62),n(71,0.5),n(71,1.5),
+      n(74),n(76,0.5),n(74,0.5),n(74,0.5),n(71,0.5),n(66),n(69),n(71,2.5) ] },
+    tokyoneon: { title: "Tokyo Neon (Original)", sub: "Original · J-pop style", stars: 5, notes: [
+      n(73,0.5),n(71,0.5),n(75,0.5),n(76,0.5),n(76,0.5),n(80,0.5),n(78),n(80,1.5),
+      n(76,0.5),n(75,0.5),n(78),n(80,0.5),n(80,0.5),n(83),n(81,0.5),n(83,2),
+      n(75,0.5),n(73,0.5),n(76,0.5),n(78,0.5),n(78),n(81),n(81,0.5),n(80,2),
+      n(76,0.5),n(75,0.5),n(78,0.5),n(80,0.5),n(80),n(83),n(75,0.5),n(73,1.5),
+      n(75,0.5),n(73,0.5),n(76,0.5),n(78,0.5),n(78),n(83),n(80,0.5),n(81,1.5),
+      n(73),n(68),n(71,1.5),n(73,0.5),n(73,0.5),n(76,0.5),n(75),n(76,2),
+      n(76,0.5),n(75,0.5),n(78),n(80,0.5),n(80,0.5),n(83),n(81,0.5),n(83,2),
+      n(75,0.5),n(71,0.5),n(73,0.5),n(76,0.5),n(76),n(80),n(75,0.5),n(73,2),
+      n(75,0.5),n(71,0.5),n(78),n(78,0.5),n(78,0.5),n(81),n(80),n(81,2),
+      n(73,0.5),n(71,0.5),n(75),n(73,2.5) ] },
+    osakaarcade: { title: "Osaka Arcade (Original)", sub: "Original · J-pop / city pop style", stars: 5, notes: [
+      n(74,0.5),n(72,0.5),n(72,0.5),n(76,0.5),n(77,0.5),n(76,0.5),n(76),n(77,2),
+      n(74),n(72,0.5),n(71,0.5),n(76),n(77),n(76,0.5),n(77,0.5),n(77,2),
+      n(74,0.5),n(74,0.5),n(74),n(76,0.5),n(77,0.5),n(76),n(76,0.5),n(77,1.5),
+      n(77,0.5),n(76,0.5),n(76,0.5),n(79,0.5),n(81),n(79),n(76),n(74,2),
+      n(74),n(72,0.5),n(72,0.5),n(76),n(77),n(76,0.5),n(76,0.5),n(77,2),
+      n(79,0.5),n(76,0.5),n(76),n(79,0.5),n(81,0.5),n(81),n(79),n(81,2),
+      n(74,0.5),n(72,0.5),n(72,0.5),n(76,0.5),n(76,0.5),n(77,0.5),n(76),n(77,2),
+      n(77,0.5),n(77,0.5),n(77),n(79,0.5),n(81,0.5),n(79),n(77,0.5),n(74,2),
+      n(76),n(76),n(74,1.5),n(79,0.5),n(81,0.5),n(77,0.5),n(77),n(81,2),
+      n(72),n(71,0.5),n(71,0.5),n(74),n(76),n(74),n(74),n(74,2.5) ] },
+    shanghaiskyline: { title: "Shanghai Skyline (Original)", sub: "Original · C-pop style", stars: 4, notes: [
+      n(71,0.5),n(74),n(69,0.5),n(66),n(64),n(66),n(71,0.5),n(74,2),
+      n(71,0.5),n(71,0.5),n(69),n(66,0.5),n(64,0.5),n(66),n(71),n(74,1.5),
+      n(71),n(76,0.5),n(69,0.5),n(66,0.5),n(66,0.5),n(66),n(71,0.5),n(71,2),
+      n(69,0.5),n(71),n(64,0.5),n(62),n(62),n(62,0.5),n(71,0.5),n(71,1.5),
+      n(71,0.5),n(74,0.5),n(69),n(66,0.5),n(64,0.5),n(66),n(71,0.5),n(74,2),
+      n(76),n(78,0.5),n(74,0.5),n(69,0.5),n(69,0.5),n(71),n(76,0.5),n(78,1.5),
+      n(69,0.5),n(66,0.5),n(62,0.5),n(62,0.5),n(62),n(62),n(66,0.5),n(69,2),
+      n(74),n(74),n(71,0.5),n(69,0.5),n(66),n(69,0.5),n(74),n(71,2),
+      n(71,0.5),n(74,0.5),n(69,0.5),n(71,2.5) ] },
+    taipeibubbletea: { title: "Taipei Bubble Tea (Original)", sub: "Original · Mandopop style", stars: 4, notes: [
+      n(73,0.5),n(68),n(66,0.5),n(71),n(68),n(66),n(68,0.5),n(68,2),
+      n(76),n(68,0.5),n(68,0.5),n(71,0.5),n(71,0.5),n(68),n(73),n(68,1.5),
+      n(68,0.5),n(64,0.5),n(64),n(66,0.5),n(64,0.5),n(64),n(64,0.5),n(64,2),
+      n(73,0.5),n(68,0.5),n(66),n(71,0.5),n(66,0.5),n(66),n(73),n(76,1.5),
+      n(68),n(64,0.5),n(64,0.5),n(66,0.5),n(64,0.5),n(64),n(64,0.5),n(66,2),
+      n(73),n(68,0.5),n(66,0.5),n(71,0.5),n(71,0.5),n(66),n(68,0.5),n(66,2),
+      n(73),n(71),n(68,0.5),n(73,0.5),n(71),n(68),n(68),n(73,2),
+      n(73),n(68,0.5),n(66,0.5),n(71,0.5),n(68,0.5),n(66),n(73),n(73,2.5) ] },
+    bangkokpulse: { title: "Bangkok Pulse (Original)", sub: "Original · T-pop style", stars: 5, notes: [
+      n(74),n(76,0.5),n(74,0.5),n(71),n(67),n(64),n(69,0.5),n(67,1.5),
+      n(74),n(79,0.5),n(74,0.5),n(71),n(69),n(64,0.5),n(69,0.5),n(67,2),
+      n(76,0.5),n(79,0.5),n(76,0.5),n(74,0.5),n(71),n(67),n(71),n(69,2),
+      n(69),n(71,0.5),n(69,0.5),n(67),n(64),n(64),n(71,0.5),n(74,2),
+      n(71,0.5),n(76,0.5),n(74),n(71,0.5),n(67,0.5),n(64),n(69,0.5),n(67,2),
+      n(71,0.5),n(71,0.5),n(71,0.5),n(69,0.5),n(64),n(64),n(67),n(67,2),
+      n(76,0.5),n(81,0.5),n(74,0.5),n(74,0.5),n(69,0.5),n(67,0.5),n(71),n(69,2),
+      n(71,0.5),n(74,0.5),n(71),n(69,0.5),n(67,0.5),n(64),n(71),n(74,2),
+      n(71,0.5),n(76,0.5),n(74),n(71,0.5),n(67,0.5),n(64),n(69),n(74,2.5) ] },
+    jakartawave: { title: "Jakarta Wave (Original)", sub: "Original · Indo pop style", stars: 4, notes: [
+      n(71,0.5),n(69,0.5),n(69),n(71,0.5),n(74,0.5),n(72),n(74),n(76,2),
+      n(72,0.5),n(71),n(69,0.5),n(71),n(74),n(72,0.5),n(74,0.5),n(76,1.5),
+      n(71,0.5),n(67,0.5),n(69,0.5),n(71,0.5),n(74),n(72),n(72),n(76,2),
+      n(74,0.5),n(69,0.5),n(71),n(72,0.5),n(76,0.5),n(74),n(72),n(71,2),
+      n(72,0.5),n(71,0.5),n(71,0.5),n(72,0.5),n(76),n(74),n(76),n(77,2),
+      n(69,0.5),n(67,0.5),n(65),n(69,0.5),n(71,0.5),n(67),n(71,0.5),n(72,2),
+      n(69),n(67,0.5),n(67,0.5),n(69,0.5),n(74,0.5),n(71),n(72,0.5),n(74,2),
+      n(72,0.5),n(71,0.5),n(71,0.5),n(74,0.5),n(74),n(74),n(72),n(71,2.5) ] },
+    manilasunset: { title: "Manila Sunset (Original)", sub: "Original · P-pop style", stars: 4, notes: [
+      n(74,0.5),n(74,0.5),n(77,0.5),n(79,0.5),n(74),n(79),n(77,0.5),n(72,2),
+      n(77),n(79),n(79,0.5),n(81,0.5),n(77),n(81,0.5),n(79),n(74,2),
+      n(69,0.5),n(69,0.5),n(69,0.5),n(74,0.5),n(69),n(74),n(72,0.5),n(67,2),
+      n(74,0.5),n(74,0.5),n(77,0.5),n(79,0.5),n(72),n(79),n(77),n(74,2),
+      n(74,0.5),n(74),n(77,0.5),n(79),n(74),n(79),n(77,0.5),n(72,2),
+      n(79),n(79),n(81,0.5),n(86,0.5),n(77),n(84,0.5),n(79,0.5),n(77,2),
+      n(74,0.5),n(77,0.5),n(77,0.5),n(79,0.5),n(74),n(79),n(77),n(74,2),
+      n(72),n(74,0.5),n(77,0.5),n(79,0.5),n(74,0.5),n(77),n(77,0.5),n(74,2),
+      n(77,0.5),n(77,0.5),n(79,0.5),n(81,0.5),n(77),n(81),n(81),n(74,2.5) ] },
+    havanafiesta: { title: "Havana Fiesta (Original)", sub: "Original · Latin / salsa style", stars: 5, notes: [
+      n(71),n(69),n(66,1.5),n(62,0.5),n(62),n(62,0.5),n(66,0.5),n(67,1.5),
+      n(74,0.5),n(72,0.5),n(69,0.5),n(66,0.5),n(66,0.5),n(67,0.5),n(69),n(69,1.5),
+      n(67),n(66),n(62,1.5),n(62,0.5),n(62,0.5),n(62,0.5),n(62,0.5),n(64,1.5),
+      n(67,0.5),n(67,0.5),n(62,0.5),n(62,0.5),n(62),n(62),n(71),n(71,1.5),
+      n(69,0.5),n(67,0.5),n(64),n(62,0.5),n(62,0.5),n(62),n(66,0.5),n(64,2),
+      n(71,0.5),n(69,0.5),n(66,0.5),n(64,0.5),n(62),n(62),n(66,0.5),n(67,2),
+      n(69,0.5),n(67,0.5),n(64),n(62,0.5),n(62,0.5),n(62),n(64,0.5),n(66,1.5),
+      n(71,0.5),n(69,0.5),n(66,0.5),n(62,0.5),n(62,0.5),n(62,0.5),n(71),n(71,2),
+      n(74,0.5),n(72,0.5),n(69,0.5),n(66,0.5),n(67),n(66),n(69),n(71,2),
+      n(74,0.5),n(71,0.5),n(67,0.5),n(66,0.5),n(67,0.5),n(66,0.5),n(69),n(71,2.5) ] },
+    riocarnival: { title: "Rio Carnival Beat (Original)", sub: "Original · Brazilian funk style", stars: 5, notes: [
+      n(74,0.5),n(76,0.5),n(76,0.5),n(76,0.5),n(81,0.5),n(76,0.5),n(79),n(76,2),
+      n(74,0.5),n(76,0.5),n(76),n(76,0.5),n(81,0.5),n(76),n(79,0.5),n(76,1.5),
+      n(71),n(71,0.5),n(74,0.5),n(74),n(79),n(74,0.5),n(76,0.5),n(74,2),
+      n(74,0.5),n(76,0.5),n(76,0.5),n(76,0.5),n(79,0.5),n(76,0.5),n(76),n(76,2),
+      n(74,0.5),n(79,0.5),n(76,0.5),n(76,0.5),n(81),n(74),n(79),n(76,2),
+      n(76,0.5),n(79,0.5),n(79,0.5),n(79,0.5),n(83),n(81),n(81,0.5),n(79,2),
+      n(79,0.5),n(81,0.5),n(79,0.5),n(81,0.5),n(86),n(81),n(83),n(81,1.5),
+      n(79,0.5),n(81,0.5),n(83),n(81,0.5),n(86,0.5),n(79),n(76,0.5),n(74,2),
+      n(71,0.5),n(76,0.5),n(76,0.5),n(76,0.5),n(81,0.5),n(74,0.5),n(79),n(76,2),
+      n(71,0.5),n(71,0.5),n(74),n(76,0.5),n(79,0.5),n(74),n(76,0.5),n(74,2.5) ] },
+    mexicocityglow: { title: "Mexico City Glow (Original)", sub: "Original · regional Mexican pop style", stars: 4, notes: [
+      n(71,0.5),n(69),n(71,0.5),n(67),n(69),n(73,0.5),n(74,0.5),n(74,2),
+      n(71),n(69,0.5),n(73,0.5),n(67,0.5),n(69,0.5),n(73),n(74,0.5),n(74,2),
+      n(73),n(71),n(73,0.5),n(69,0.5),n(71),n(74),n(76,0.5),n(74,1.5),
+      n(73),n(71,0.5),n(73,0.5),n(69,0.5),n(71,0.5),n(74),n(73),n(71,2),
+      n(71),n(71),n(71,0.5),n(67,0.5),n(69),n(73),n(74),n(74,2),
+      n(69),n(69,0.5),n(71,0.5),n(69,0.5),n(69,0.5),n(73),n(74,0.5),n(74,2),
+      n(71,0.5),n(69,0.5),n(73,0.5),n(69,0.5),n(69),n(73),n(74),n(74,2),
+      n(69),n(67,0.5),n(69,0.5),n(66,0.5),n(66,0.5),n(69),n(73),n(71,1.5),
+      n(67,0.5),n(67,0.5),n(69),n(71,2.5) ] },
+    lagosbounce: { title: "Lagos Bounce (Original)", sub: "Original · Afrobeats style", stars: 5, notes: [
+      n(74),n(71,0.5),n(74,0.5),n(71),n(74),n(76,0.5),n(76,0.5),n(79,2),
+      n(79,0.5),n(76,0.5),n(79,0.5),n(76,0.5),n(79),n(81),n(81,0.5),n(83,2),
+      n(74,0.5),n(67,0.5),n(69),n(67,0.5),n(69,0.5),n(69),n(71,0.5),n(76,2),
+      n(74),n(69),n(74,1.5),n(71,0.5),n(71),n(76),n(76,1.5),n(74,2),
+      n(74,0.5),n(71,0.5),n(74),n(71,0.5),n(74,0.5),n(76),n(76,0.5),n(79,2),
+      n(71,0.5),n(67,0.5),n(69,0.5),n(67,0.5),n(69,0.5),n(71,0.5),n(69),n(74,2),
+      n(69,0.5),n(67,0.5),n(69,0.5),n(67,0.5),n(69),n(71),n(71,0.5),n(74,2),
+      n(74,0.5),n(71,0.5),n(74,0.5),n(71,0.5),n(71),n(76),n(76,0.5),n(74,2),
+      n(71,0.5),n(69,0.5),n(71,0.5),n(69,0.5),n(71,0.5),n(74,0.5),n(74),n(74,2.5) ] },
+    accrahighlife: { title: "Accra Highlife (Original)", sub: "Original · highlife style", stars: 4, notes: [
+      n(74,0.5),n(79,0.5),n(74),n(79,0.5),n(74,0.5),n(77),n(81),n(77,2),
+      n(74,0.5),n(79),n(74,0.5),n(79),n(74),n(77,0.5),n(81,0.5),n(77,1.5),
+      n(77,0.5),n(81,0.5),n(77,0.5),n(81,0.5),n(77),n(79),n(84),n(79,2),
+      n(77,0.5),n(79),n(77,0.5),n(81),n(77),n(79),n(77),n(77,1.5),
+      n(77,0.5),n(81),n(77,0.5),n(81),n(77),n(79,0.5),n(84,0.5),n(79,1.5),
+      n(74,0.5),n(77,0.5),n(72),n(79,0.5),n(72,0.5),n(77),n(81,0.5),n(77,2),
+      n(77),n(81,0.5),n(74,0.5),n(81,0.5),n(74,0.5),n(79),n(86,0.5),n(81,2),
+      n(79,0.5),n(81),n(77,0.5),n(81),n(77),n(79),n(77),n(74,2.5) ] },
+    nairobisunrise: { title: "Nairobi Sunrise (Original)", sub: "Original · Afro-pop style", stars: 4, notes: [
+      n(71),n(74,0.5),n(71,0.5),n(71,0.5),n(66,0.5),n(71),n(71,0.5),n(69,2),
+      n(66),n(71),n(66,0.5),n(66,0.5),n(62),n(66,0.5),n(69),n(64,2),
+      n(71,0.5),n(76,0.5),n(71),n(69,0.5),n(66,0.5),n(71),n(71),n(69,1.5),
+      n(66),n(71),n(71,0.5),n(69,0.5),n(64),n(69,0.5),n(76,0.5),n(71,2),
+      n(74,0.5),n(76,0.5),n(76),n(76,0.5),n(71,0.5),n(76),n(76,0.5),n(74,2),
+      n(76,0.5),n(76,0.5),n(76,0.5),n(76,0.5),n(71),n(76),n(76,0.5),n(74,2),
+      n(69),n(74),n(69,0.5),n(71,0.5),n(64),n(69,0.5),n(69),n(66,2),
+      n(71,0.5),n(74,0.5),n(71),n(71,0.5),n(66,0.5),n(69),n(74),n(71,1.5),
+      n(69,0.5),n(74,0.5),n(71),n(71,0.5),n(66,0.5),n(71),n(71,0.5),n(71,2.5) ] },
+    capetowngroove: { title: "Cape Town Groove (Original)", sub: "Original · amapiano style", stars: 5, notes: [
+      n(72),n(69),n(72,1.5),n(74,0.5),n(79),n(77),n(77,1.5),n(74,2),
+      n(69),n(67),n(69,1.5),n(72,0.5),n(77,0.5),n(74,0.5),n(74),n(72,2),
+      n(79),n(74,0.5),n(77,0.5),n(79),n(81),n(79,0.5),n(81,0.5),n(79,2),
+      n(77,0.5),n(74,0.5),n(77,0.5),n(79,0.5),n(81,0.5),n(81,0.5),n(74),n(72,1.5),
+      n(77),n(72,0.5),n(74,0.5),n(77),n(81),n(79),n(79,0.5),n(77,1.5),
+      n(69,0.5),n(69,0.5),n(72,0.5),n(74,0.5),n(79),n(74),n(74,0.5),n(77,2),
+      n(72,0.5),n(69,0.5),n(72,0.5),n(74,0.5),n(81,0.5),n(77,0.5),n(77),n(74,2),
+      n(77),n(74),n(77,1.5),n(79,0.5),n(84),n(81,0.5),n(74,0.5),n(72,2),
+      n(72,0.5),n(69,0.5),n(74,0.5),n(74,0.5),n(79),n(77),n(77,0.5),n(72,2.5) ] },
+    kingstonbreeze: { title: "Kingston Breeze (Original)", sub: "Original · dancehall style", stars: 4, notes: [
+      n(74,0.5),n(74,0.5),n(79),n(81,0.5),n(79,0.5),n(76),n(76),n(79,2),
+      n(81),n(79),n(83,0.5),n(86,0.5),n(83),n(81,0.5),n(81),n(83,2),
+      n(76,0.5),n(74),n(81,0.5),n(83),n(81),n(79),n(79),n(81,2),
+      n(76,0.5),n(76,0.5),n(79),n(83,0.5),n(81,0.5),n(79),n(76),n(74,2),
+      n(79,0.5),n(79,0.5),n(83),n(86,0.5),n(83,0.5),n(81),n(83),n(83,2),
+      n(74),n(74),n(76,0.5),n(81,0.5),n(79),n(76),n(76),n(79,1.5),
+      n(71),n(71,0.5),n(76,0.5),n(76,0.5),n(76,0.5),n(74),n(74,0.5),n(76,2),
+      n(71),n(71,0.5),n(76,0.5),n(81,0.5),n(74,0.5),n(74),n(74),n(74,2.5) ] },
+    dubainights: { title: "Dubai Nights (Original)", sub: "Original · Khaleeji pop style", stars: 5, notes: [
+      n(70,0.5),n(70,0.5),n(72,0.5),n(74,0.5),n(74),n(74),n(72,0.5),n(75,2),
+      n(69,0.5),n(69,0.5),n(70),n(70,0.5),n(72,0.5),n(72),n(70,0.5),n(74,2),
+      n(74),n(75),n(75,1.5),n(78,0.5),n(78),n(78,0.5),n(74,0.5),n(79,2),
+      n(70),n(69,0.5),n(70,0.5),n(70),n(72),n(72),n(72,0.5),n(70,2),
+      n(67,0.5),n(67,0.5),n(69,0.5),n(70,0.5),n(70),n(70),n(69,0.5),n(72,2),
+      n(74,0.5),n(74,0.5),n(75),n(78,0.5),n(78,0.5),n(78),n(78,0.5),n(79,2),
+      n(70,0.5),n(70,0.5),n(72,0.5),n(74,0.5),n(74,0.5),n(74,0.5),n(72),n(75,1.5),
+      n(72,0.5),n(72,0.5),n(74,0.5),n(75,0.5),n(75,0.5),n(75,0.5),n(72),n(69,2),
+      n(74,0.5),n(74,0.5),n(75),n(78,0.5),n(78,0.5),n(78),n(75),n(78,1.5),
+      n(69),n(69),n(72,1.5),n(72,0.5),n(72,0.5),n(72,0.5),n(70),n(70,2.5) ] },
+    abudhabipearl: { title: "Abu Dhabi Pearl (Original)", sub: "Original · Khaleeji style", stars: 4, notes: [
+      n(72,0.5),n(71),n(71,0.5),n(68),n(71),n(68,0.5),n(65),n(68,2),
+      n(69,0.5),n(68,0.5),n(68),n(64,0.5),n(68,0.5),n(64),n(64,0.5),n(64,2),
+      n(69,0.5),n(68),n(69,0.5),n(64),n(69),n(64,0.5),n(64,0.5),n(64,2),
+      n(68,0.5),n(68),n(68,0.5),n(64),n(68),n(64,0.5),n(72,0.5),n(72,1.5),
+      n(69,0.5),n(68,0.5),n(68),n(64,0.5),n(68,0.5),n(64),n(64),n(64,2),
+      n(72,0.5),n(71,0.5),n(71,0.5),n(68,0.5),n(71),n(68),n(65,0.5),n(68,1.5),
+      n(72),n(71),n(71,0.5),n(68,0.5),n(71),n(68,0.5),n(65),n(68,1.5),
+      n(72,0.5),n(72),n(72,0.5),n(69),n(72),n(69),n(74),n(72,2),
+      n(69,0.5),n(68,0.5),n(65),n(64,0.5),n(68,0.5),n(64),n(64),n(72,2.5) ] },
+    riyadhrose: { title: "Riyadh Rose (Original)", sub: "Original · Arabic pop style", stars: 5, notes: [
+      n(70,0.5),n(69,0.5),n(72,0.5),n(69,0.5),n(66,0.5),n(69,0.5),n(69),n(69,2),
+      n(70,0.5),n(69,0.5),n(74,0.5),n(70,0.5),n(67),n(69),n(69,0.5),n(69,2),
+      n(72),n(70,0.5),n(74,0.5),n(70),n(67),n(70),n(70),n(70,2),
+      n(70),n(69,0.5),n(72,0.5),n(69),n(67),n(67),n(72),n(70,1.5),
+      n(74,0.5),n(72,0.5),n(75),n(74,0.5),n(69,0.5),n(72),n(72,0.5),n(72,1.5),
+      n(70,0.5),n(70,0.5),n(74,0.5),n(70,0.5),n(67),n(70),n(70,0.5),n(72,2),
+      n(74,0.5),n(72,0.5),n(78,0.5),n(72,0.5),n(69,0.5),n(72,0.5),n(70),n(72,2),
+      n(69),n(67,0.5),n(69,0.5),n(67),n(63),n(67,0.5),n(72,0.5),n(70,1.5),
+      n(72),n(70),n(74,1.5),n(70,0.5),n(67),n(70),n(70,1.5),n(70,2),
+      n(74,0.5),n(72,0.5),n(78,0.5),n(70,0.5),n(69,0.5),n(72,0.5),n(72),n(70,2.5) ] },
+    cairomoon: { title: "Cairo Moon (Original)", sub: "Original · Arabic pop style", stars: 4, notes: [
+      n(73,0.5),n(73,0.5),n(72,0.5),n(69,0.5),n(70),n(72),n(70,0.5),n(72,2),
+      n(72),n(72,0.5),n(70,0.5),n(66,0.5),n(69,0.5),n(70),n(70,0.5),n(70,2),
+      n(72,0.5),n(72),n(70,0.5),n(66),n(69),n(70,0.5),n(69),n(70,2),
+      n(73),n(72),n(72,0.5),n(69,0.5),n(70),n(73,0.5),n(75),n(75,1.5),
+      n(77,0.5),n(77,0.5),n(75,0.5),n(72,0.5),n(72),n(75),n(73),n(75,2),
+      n(70),n(72),n(70,0.5),n(65,0.5),n(66),n(66),n(66),n(66,2),
+      n(73,0.5),n(75),n(73,0.5),n(69),n(70),n(72),n(70,0.5),n(72,2),
+      n(73,0.5),n(73),n(72,0.5),n(69),n(70),n(72,0.5),n(75),n(73,1.5),
+      n(70,0.5),n(70,0.5),n(69),n(65,0.5),n(66,0.5),n(69),n(66,0.5),n(73,2.5) ] },
+    istanbulbreeze: { title: "Istanbul Breeze (Original)", sub: "Original · Turkish pop style", stars: 5, notes: [
+      n(72,0.5),n(72,0.5),n(74,0.5),n(74,0.5),n(74),n(72),n(71),n(68,1.5),
+      n(76),n(74,0.5),n(76,0.5),n(74),n(74),n(74,0.5),n(72,0.5),n(68,2),
+      n(72,0.5),n(72,0.5),n(74,0.5),n(74,0.5),n(74,0.5),n(72,0.5),n(71),n(68,2),
+      n(74),n(74),n(77,1.5),n(77,0.5),n(77),n(77),n(74,1.5),n(72,1.5),
+      n(69,0.5),n(69,0.5),n(71,0.5),n(71,0.5),n(71),n(69),n(68,0.5),n(64,1.5),
+      n(72),n(74),n(76,1.5),n(76,0.5),n(77),n(74,0.5),n(72,0.5),n(69,1.5),
+      n(72,0.5),n(72,0.5),n(74,0.5),n(72,0.5),n(74),n(72),n(72,0.5),n(65,1.5),
+      n(72,0.5),n(72,0.5),n(74),n(74,0.5),n(74,0.5),n(72),n(74),n(72,2),
+      n(72),n(72,0.5),n(74,0.5),n(74),n(74),n(72,0.5),n(71,0.5),n(69,2),
+      n(74),n(74,0.5),n(77,0.5),n(76),n(77),n(72,0.5),n(74,0.5),n(72,2.5) ] },
+    delhidhol: { title: "Delhi Dhol Beat (Original)", sub: "Original · Bollywood dance style", stars: 5, notes: [
+      n(70,0.5),n(69,0.5),n(67,0.5),n(69,0.5),n(73,0.5),n(70,0.5),n(69),n(67,2),
+      n(74),n(73),n(73,1.5),n(73,0.5),n(75),n(74),n(74,1.5),n(70,2),
+      n(69,0.5),n(66,0.5),n(63,0.5),n(66,0.5),n(69),n(67),n(66),n(63,2),
+      n(69,0.5),n(67,0.5),n(66,0.5),n(67,0.5),n(70),n(69),n(74),n(70,2),
+      n(74),n(73),n(70,1.5),n(73,0.5),n(75),n(74,0.5),n(73,0.5),n(73,1.5),
+      n(70,0.5),n(69,0.5),n(67),n(69,0.5),n(74,0.5),n(70),n(69,0.5),n(67,2),
+      n(70,0.5),n(69,0.5),n(67),n(69,0.5),n(73,0.5),n(69),n(69,0.5),n(67,2),
+      n(73,0.5),n(70,0.5),n(69,0.5),n(69,0.5),n(74),n(73),n(73),n(70,2),
+      n(74),n(73,0.5),n(70,0.5),n(74),n(75),n(75,0.5),n(73,0.5),n(70,1.5),
+      n(70),n(69),n(67,1.5),n(69,0.5),n(73,0.5),n(70,0.5),n(69),n(70,2.5) ] },
+    keralamonsoon: { title: "Kerala Monsoon (Original)", sub: "Original · Malayalam film style", stars: 4, notes: [
+      n(72),n(71),n(75,0.5),n(72,0.5),n(72),n(75),n(71,0.5),n(72,1.5),
+      n(75,0.5),n(72),n(76,0.5),n(75),n(75),n(76,0.5),n(72,0.5),n(75,2),
+      n(75,0.5),n(75,0.5),n(76,0.5),n(76,0.5),n(75),n(76),n(72,0.5),n(75,2),
+      n(71,0.5),n(69,0.5),n(72),n(71,0.5),n(71,0.5),n(72),n(76,0.5),n(71,2),
+      n(69),n(65,0.5),n(71,0.5),n(69,0.5),n(69,0.5),n(72),n(68),n(69,2),
+      n(72,0.5),n(71),n(72,0.5),n(69),n(71),n(72,0.5),n(71,0.5),n(71,1.5),
+      n(76,0.5),n(75,0.5),n(77,0.5),n(76,0.5),n(76),n(77),n(72,0.5),n(76,2),
+      n(69,0.5),n(71,0.5),n(72,0.5),n(71,0.5),n(69),n(72),n(75),n(72,2.5) ] },
+    punjabparty: { title: "Punjab Party (Original)", sub: "Original · Punjabi pop style", stars: 5, notes: [
+      n(72,0.5),n(74,0.5),n(74,0.5),n(72,0.5),n(74,0.5),n(72,0.5),n(67),n(65,1.5),
+      n(74),n(79),n(79,1.5),n(79,0.5),n(79),n(77),n(72,1.5),n(69,1.5),
+      n(74),n(77),n(74,1.5),n(74,0.5),n(79),n(74,0.5),n(69,0.5),n(67,1.5),
+      n(72),n(72),n(72,1.5),n(67,0.5),n(69),n(67),n(74,1.5),n(72,1.5),
+      n(72),n(74),n(74,1.5),n(72,0.5),n(74,0.5),n(72,0.5),n(67,0.5),n(67,2),
+      n(74,0.5),n(79,0.5),n(79,0.5),n(77,0.5),n(77,0.5),n(77,0.5),n(72),n(69,1.5),
+      n(69,0.5),n(72,0.5),n(74,0.5),n(69,0.5),n(72),n(69),n(65,0.5),n(62,2),
+      n(69,0.5),n(77,0.5),n(81),n(77,0.5),n(79,0.5),n(77),n(74,0.5),n(72,1.5),
+      n(77,0.5),n(79,0.5),n(79,0.5),n(77,0.5),n(79),n(77),n(74,0.5),n(72,2.5) ] },
+    phonkdrift: { title: "Phonk Drift (Original)", sub: "Original · phonk style", stars: 5, notes: [
+      n(72),n(69),n(72,1.5),n(69,0.5),n(65,0.5),n(67,0.5),n(72),n(77,2),
+      n(72,0.5),n(67,0.5),n(69),n(67,0.5),n(65,0.5),n(65),n(69,0.5),n(72,2),
+      n(74,0.5),n(67,0.5),n(72),n(72,0.5),n(65,0.5),n(67),n(72,0.5),n(77,1.5),
+      n(74),n(74),n(77,1.5),n(77,0.5),n(69,0.5),n(74,0.5),n(74),n(72,2),
+      n(72,0.5),n(69,0.5),n(72),n(69,0.5),n(67,0.5),n(67),n(72),n(77,2),
+      n(77,0.5),n(74,0.5),n(77,0.5),n(74,0.5),n(69,0.5),n(74,0.5),n(77),n(79,1.5),
+      n(72),n(69),n(72,1.5),n(69,0.5),n(65,0.5),n(67,0.5),n(72,0.5),n(74,1.5),
+      n(72,0.5),n(69,0.5),n(72,0.5),n(69,0.5),n(65,0.5),n(67,0.5),n(74),n(72,2),
+      n(74,0.5),n(69,0.5),n(74,0.5),n(69,0.5),n(65,0.5),n(69,0.5),n(74),n(79,2),
+      n(72,0.5),n(65,0.5),n(67),n(72,2.5) ] },
+    amapianowaves: { title: "Amapiano Waves (Original)", sub: "Original · amapiano style", stars: 5, notes: [
+      n(74,0.5),n(69,0.5),n(64),n(64,0.5),n(67,0.5),n(64),n(64,0.5),n(67,2),
+      n(74),n(67,0.5),n(67,0.5),n(64),n(67),n(64,0.5),n(67,0.5),n(64,2),
+      n(71),n(67,0.5),n(64,0.5),n(64),n(64),n(64,0.5),n(64,0.5),n(64,1.5),
+      n(71),n(64),n(64,1.5),n(64,0.5),n(64),n(64,0.5),n(71,0.5),n(71,2),
+      n(74),n(69,0.5),n(67,0.5),n(64),n(67),n(64,0.5),n(64,0.5),n(67,2),
+      n(74),n(69,0.5),n(64,0.5),n(64),n(67),n(64,0.5),n(64,0.5),n(67,2),
+      n(69,0.5),n(64,0.5),n(64),n(64,0.5),n(64,0.5),n(64),n(64,0.5),n(64,2),
+      n(71,0.5),n(67,0.5),n(64),n(64,0.5),n(64,0.5),n(64),n(71,0.5),n(74,1.5),
+      n(71,0.5),n(67,0.5),n(64,0.5),n(64,0.5),n(64),n(64),n(64,0.5),n(62,2.5) ] },
+    edmfestival: { title: "EDM Festival Lights (Original)", sub: "Original · EDM style", stars: 5, notes: [
+      n(75,0.5),n(72,0.5),n(70,0.5),n(72,0.5),n(77),n(80),n(77,0.5),n(77,1.5),
+      n(72,0.5),n(72,0.5),n(70,0.5),n(72,0.5),n(77),n(80),n(77),n(77,2),
+      n(75,0.5),n(72,0.5),n(72,0.5),n(72,0.5),n(77,0.5),n(80,0.5),n(77),n(77,2),
+      n(70),n(70,0.5),n(68,0.5),n(70),n(75),n(77,0.5),n(80,0.5),n(72,1.5),
+      n(70,0.5),n(68,0.5),n(65),n(68,0.5),n(72,0.5),n(75),n(72,0.5),n(72,1.5),
+      n(75),n(72),n(70,1.5),n(72,0.5),n(77,0.5),n(80,0.5),n(77,0.5),n(77,2),
+      n(77),n(72),n(72,1.5),n(75,0.5),n(80,0.5),n(82,0.5),n(80,0.5),n(80,2),
+      n(77,0.5),n(75,0.5),n(72),n(75,0.5),n(80,0.5),n(82),n(77,0.5),n(75,2),
+      n(80,0.5),n(77,0.5),n(75),n(77,0.5),n(82,0.5),n(84),n(82),n(75,2.5) ] },
+    drillcity: { title: "Drill City Nights (Original)", sub: "Original · drill style", stars: 5, notes: [
+      n(70,0.5),n(69,0.5),n(73,0.5),n(69,0.5),n(70,0.5),n(74,0.5),n(70),n(67,2),
+      n(73,0.5),n(70,0.5),n(74),n(70,0.5),n(74,0.5),n(76),n(73,0.5),n(70,1.5),
+      n(67,0.5),n(67,0.5),n(69),n(64,0.5),n(67,0.5),n(70),n(67),n(64,1.5),
+      n(69,0.5),n(67,0.5),n(70),n(67,0.5),n(69,0.5),n(73),n(73),n(70,1.5),
+      n(65,0.5),n(65,0.5),n(69),n(65,0.5),n(67,0.5),n(70),n(67,0.5),n(64,1.5),
+      n(69,0.5),n(67,0.5),n(70),n(67,0.5),n(70,0.5),n(70),n(67,0.5),n(65,2),
+      n(74,0.5),n(73,0.5),n(76,0.5),n(73,0.5),n(74),n(77),n(74,0.5),n(70,2),
+      n(70),n(70),n(73,1.5),n(67,0.5),n(70),n(74,0.5),n(73,0.5),n(70,1.5),
+      n(73,0.5),n(70,0.5),n(74,0.5),n(70,0.5),n(73,0.5),n(76,0.5),n(73),n(69,1.5),
+      n(67,0.5),n(65,0.5),n(69,0.5),n(70,2.5) ] },
+    countrypop: { title: "Country Pop Highway (Original)", sub: "Original · country pop style", stars: 4, notes: [
+      n(71,0.5),n(76),n(74,0.5),n(74),n(69),n(66,0.5),n(69),n(74,2),
+      n(66,0.5),n(71,0.5),n(69,0.5),n(69,0.5),n(64),n(62),n(64,0.5),n(69,2),
+      n(66),n(71),n(69,0.5),n(69,0.5),n(64),n(62,0.5),n(64,0.5),n(69,2),
+      n(69),n(74),n(71,0.5),n(71,0.5),n(66),n(64),n(71),n(71,1.5),
+      n(76,0.5),n(81),n(78,0.5),n(78),n(74),n(71,0.5),n(74,0.5),n(81,2),
+      n(74,0.5),n(76,0.5),n(74,0.5),n(74,0.5),n(69),n(66),n(69,0.5),n(74,2),
+      n(66,0.5),n(71),n(69,0.5),n(66),n(64),n(62,0.5),n(64,0.5),n(71,2),
+      n(76),n(78),n(78,0.5),n(76,0.5),n(71),n(69,0.5),n(74,0.5),n(74,2),
+      n(76),n(81),n(78,0.5),n(71,2.5) ] },
+    reggaetonsol: { title: "Reggaeton Sol (Original)", sub: "Original · reggaeton style", stars: 5, notes: [
+      n(74),n(74),n(79,1.5),n(81,0.5),n(79,0.5),n(83,0.5),n(86,0.5),n(83,2),
+      n(74),n(69,0.5),n(74,0.5),n(76),n(74),n(79),n(83),n(79,2),
+      n(71),n(71,0.5),n(79,0.5),n(79),n(76),n(81,0.5),n(83,0.5),n(81,2),
+      n(74),n(69),n(74,1.5),n(76,0.5),n(74,0.5),n(76,0.5),n(76),n(74,2),
+      n(69,0.5),n(69,0.5),n(74,0.5),n(76,0.5),n(74,0.5),n(79,0.5),n(81),n(79,2),
+      n(79,0.5),n(79,0.5),n(83),n(86,0.5),n(83,0.5),n(86),n(86),n(86,2),
+      n(79),n(79,0.5),n(83,0.5),n(86),n(83),n(86,0.5),n(86,0.5),n(86,2),
+      n(79),n(76,0.5),n(81,0.5),n(83),n(79),n(83),n(76),n(74,2),
+      n(74),n(71,0.5),n(76,0.5),n(79),n(76),n(81,0.5),n(83,0.5),n(79,2),
+      n(71,0.5),n(69,0.5),n(74,0.5),n(74,2.5) ] },
+    hyperpopcloud: { title: "Hyperpop Candy Cloud (Original)", sub: "Original · hyperpop style", stars: 5, notes: [
+      n(76,0.5),n(81,0.5),n(83),n(81,0.5),n(83,0.5),n(86),n(86),n(86,1.5),
+      n(79,0.5),n(76,0.5),n(81),n(76,0.5),n(79,0.5),n(83),n(83,0.5),n(83,2),
+      n(74),n(79,0.5),n(81,0.5),n(79),n(81),n(86,0.5),n(86,0.5),n(83,2),
+      n(76,0.5),n(81,0.5),n(83),n(81,0.5),n(86,0.5),n(86),n(79),n(79,2),
+      n(81,0.5),n(86,0.5),n(86,0.5),n(86,0.5),n(86,0.5),n(86,0.5),n(86),n(86,2),
+      n(79),n(76),n(79,1.5),n(76,0.5),n(79,0.5),n(81,0.5),n(83,0.5),n(83,1.5),
+      n(81,0.5),n(86,0.5),n(86,0.5),n(86,0.5),n(86),n(86),n(86),n(86,2),
+      n(79,0.5),n(79,0.5),n(79),n(79,0.5),n(81,0.5),n(86),n(79,0.5),n(79,2),
+      n(76,0.5),n(83,0.5),n(83,0.5),n(81,0.5),n(81,0.5),n(86,0.5),n(86),n(86,2),
+      n(79),n(81,0.5),n(83,0.5),n(76,2.5) ] },
+    synthwavesunset: { title: "Synthwave Sunset (Original)", sub: "Original · synthwave style", stars: 4, notes: [
+      n(70,0.5),n(67),n(70,0.5),n(72),n(76),n(72,0.5),n(70),n(67,2),
+      n(70,0.5),n(65,0.5),n(72,0.5),n(72,0.5),n(77),n(72),n(70),n(67,2),
+      n(74),n(70,0.5),n(74,0.5),n(76,0.5),n(77,0.5),n(74),n(74,0.5),n(70,2),
+      n(70),n(67),n(70,0.5),n(72,0.5),n(76),n(72,0.5),n(72,0.5),n(70,1.5),
+      n(72,0.5),n(69,0.5),n(70),n(74,0.5),n(77,0.5),n(76),n(72,0.5),n(69,2),
+      n(70),n(67),n(70,0.5),n(72,0.5),n(76),n(72),n(70),n(67,2),
+      n(69,0.5),n(64,0.5),n(69),n(70,0.5),n(74,0.5),n(70),n(69),n(65,2),
+      n(72,0.5),n(69),n(72,0.5),n(74),n(77),n(74),n(70,0.5),n(70,2.5) ] },
+    jerseyclub: { title: "Jersey Club Bounce (Original)", sub: "Original · Jersey club style", stars: 5, notes: [
+      n(74),n(74),n(71,1.5),n(74,0.5),n(79),n(79),n(81,1.5),n(76,1.5),
+      n(69,0.5),n(71,0.5),n(67,0.5),n(69,0.5),n(74,0.5),n(74,0.5),n(74),n(71,2),
+      n(74),n(76),n(76,1.5),n(74,0.5),n(83,0.5),n(81,0.5),n(83),n(79,2),
+      n(79,0.5),n(79,0.5),n(79,0.5),n(79,0.5),n(83,0.5),n(83,0.5),n(76),n(74,1.5),
+      n(74),n(74),n(71,1.5),n(74,0.5),n(79),n(79),n(81,1.5),n(74,2),
+      n(74),n(74,0.5),n(71,0.5),n(71),n(79),n(79),n(81,0.5),n(76,2),
+      n(74,0.5),n(74,0.5),n(74,0.5),n(76,0.5),n(79),n(79),n(81,0.5),n(76,2),
+      n(74,0.5),n(71,0.5),n(71,0.5),n(74,0.5),n(76),n(79),n(79,0.5),n(74,2),
+      n(74,0.5),n(74,0.5),n(71,0.5),n(74,0.5),n(79,0.5),n(79,0.5),n(81),n(76,2),
+      n(74,0.5),n(74,0.5),n(71,0.5),n(74,0.5),n(79),n(79),n(81,0.5),n(74,2.5) ] },
+  };
+  /* Levels: finish any song in a level to unlock the next. Every song
+     starts at 2x speed and escalates 2x -> 3x -> 4x -> 5x by progress
+     (see speedStageForProgress); there is no speed picker. */
+  var LEVELS = [
+    { name: "Level 1", sub: "Trending Fast 🔥", songs: ["sodapop","takedown","kpopglow","latinfiesta","khaleeji","bollywood","afrobeats","edmfestival","hyperpopcloud","jerseyclub"] },
+    { name: "Level 2", sub: "Fast Legends ⚡", songs: ["elise","turkish","moonlight","minuet","habanera","korobeiniki","bellaciao","cucaracha","saints","yankee"] },
+    { name: "Level 3", sub: "Pop Rush 🎧", songs: ["paperplane","coralbay","mountainecho","fireflydance","midnightmetro","velvetstorm","crystalfalls","neonalley","desertwind","emeraldlights"] },
+    { name: "Level 4", sub: "Power & Street 💥", songs: ["thunderrun","dragonflight","diamondrush","phantomwaltz","solarflare","ultraviolet","phonkdrift","drillcity","synthwavesunset","countrypop"] },
+    { name: "Level 5", sub: "Asia Pop 🌏 originals", songs: ["seoulstarlight","busanbreeze","tokyoneon","osakaarcade","shanghaiskyline","taipeibubbletea","bangkokpulse","jakartawave","manilasunset","andesflute"] },
+    { name: "Level 6", sub: "Latin & Afro 🌎 originals", songs: ["havanafiesta","riocarnival","mexicocityglow","lagosbounce","accrahighlife","nairobisunrise","capetowngroove","kingstonbreeze","reggaetonsol","amapianowaves"] },
+    { name: "Level 7", sub: "Middle East, Bollywood & Folk 🕌", songs: ["dubainights","abudhabipearl","riyadhrose","cairomoon","istanbulbreeze","delhidhol","keralamonsoon","punjabparty","celticmeadow","saharacaravan"] }
+  ];
+  var SONG_ORDER = [];
+  LEVELS.forEach(function (lv, i) {
+    lv.songs.forEach(function (key) { SONGS[key].level = i; SONG_ORDER.push(key); });
+  });
+  /* Speed: 1x reference = 160 px/s on a 700px-tall board (the old
+     mid-tempo fall speed). Every song starts at 2x (320 px/s, fast but
+     playable) and escalates by song progress quarters to 3x/4x/5x
+     (480/640/800 px/s). The multiplier ramps smoothly between stages. */
+  var BASE_SPEED = 160;
+  function speedStageForProgress(p) {
+    if (!(p > 0)) return 2;
+    return Math.min(5, 2 + Math.floor(Math.min(1, p) * 4));
+  }
+  function nextSongKeyFor(key, unlockedCount) {
+    for (var i = 0; i < LEVELS.length; i++) {
+      var idx = LEVELS[i].songs.indexOf(key);
+      if (idx === -1) continue;
+      if (idx + 1 < LEVELS[i].songs.length) return LEVELS[i].songs[idx + 1];
+      if (i + 1 < LEVELS.length && i + 1 < unlockedCount) return LEVELS[i + 1].songs[0];
+      return null;
+    }
+    return null;
+  }
+  var LANE_COLORS = ["#fb7185", "#fbbf24", "#2dd4bf", "#818cf8"];
+
+  /* Build the playable sequence. Long mode: merge same-note repeats and
+     keep sustained durations; tile height units = beats (clamped). */
+  function buildSequence(songKey, longOn) {
+    var raw = SONGS[songKey].notes, seq = [], i, item;
+    for (i = 0; i < raw.length; i++) {
+      if (longOn && seq.length && seq[seq.length - 1].midi === raw[i][0]) {
+        seq[seq.length - 1].beats += raw[i][1];
+      } else {
+        seq.push({ midi: raw[i][0], beats: raw[i][1] });
+      }
+    }
+    seq.forEach(function (s) {
+      s.units = longOn ? Math.max(0.8, Math.min(3, s.beats)) : 1;
+      s.long = longOn && s.units >= 1.5;
+    });
+    return seq;
+  }
+
+  /* ---------------- DOM ---------------- */
+  var wrap = document.getElementById("boardWrap");
+  var canvas = document.getElementById("board");
+  var ctx = canvas.getContext("2d");
+  var hudScore = document.getElementById("hudScore");
+  var hudCombo = document.getElementById("hudCombo");
+  var hudSpeed = document.getElementById("hudSpeed");
+  var pauseBtn = document.getElementById("pauseBtn");
+  var soundBtn = document.getElementById("soundBtn");
+  var startOverlay = document.getElementById("startOverlay");
+  var pauseOverlay = document.getElementById("pauseOverlay");
+  var overOverlay = document.getElementById("overOverlay");
+
+  /* ---------------- State ---------------- */
+  var state = "ready";
+  var songKey = "sodapop", longOn = true, soundOn = true, beatsOn = true;
+  try { beatsOn = localStorage.getItem("pianoTilesBeats") !== "off"; } catch (e) {}
+  var best = 0;
+  try { best = parseInt(localStorage.getItem("pianoTilesBest") || "0", 10) || 0; } catch (e) { /* session only */ }
+  /* Progress: unlocked level (1-based count), per-song best/stars/completed */
+  var progress = { unlocked: 1, best: {}, stars: {}, completed: {} };
+  try {
+    var saved = JSON.parse(localStorage.getItem("pianoTilesProgressV1") || "null");
+    if (saved && typeof saved === "object") {
+      progress.unlocked = Math.max(1, Math.min(LEVELS.length, saved.unlocked || 1));
+      progress.best = saved.best || {}; progress.stars = saved.stars || {};
+      progress.completed = saved.completed || {};
+    }
+  } catch (e) { /* session only */ }
+  /* Migration (v3.0, 70 fast songs / 7 levels): stars/bests/completions
+     for retained songs are preserved by song id; removed slow songs are
+     simply ignored. Unlocks are clamped to 7 and re-derived from
+     completions of retained songs. */
+  LEVELS.forEach(function (lv, i) {
+    if (i + 1 < LEVELS.length && lv.songs.some(function (k) { return progress.completed[k]; })) {
+      progress.unlocked = Math.max(progress.unlocked, i + 2);
+    }
+  });
+  progress.unlocked = Math.max(1, Math.min(LEVELS.length, progress.unlocked));
+  function saveProgress() {
+    try { localStorage.setItem("pianoTilesProgressV1", JSON.stringify(progress)); } catch (e) {}
+  }
+  function levelUnlocked(i) { return i < progress.unlocked; }
+  function songLevel(key) { return SONGS[key].level || 0; }
+  function starsForRun(finished) {
+    if (!sequence.length) return 0;
+    var ratio = maxCombo / sequence.length;
+    if (finished) return ratio >= 0.85 ? 3 : (ratio >= 0.5 ? 2 : 1);
+    return hits >= sequence.length * 0.75 ? 1 : 0;
+  }
+  /* Default selection: first unfinished song in the highest unlocked level */
+  (function pickDefault() {
+    for (var i = 0; i < LEVELS.length && levelUnlocked(i); i++) {
+      for (var j = 0; j < LEVELS[i].songs.length; j++) {
+        if (!progress.completed[LEVELS[i].songs[j]]) { songKey = LEVELS[i].songs[j]; return; }
+      }
+      songKey = LEVELS[i].songs[0];
+    }
+  })();
+
+  var W = 0, H = 0, tileH = 160, laneW = 100;
+  var tiles = [], sequence = [];
+  var score = 0, hits = 0, combo = 0, maxCombo = 0;
+  var noteIdx = 0, lastLane = -1, sameLaneRun = 0;
+  var mistakeRect = null, ripples = [];
+  var rafId = null, lastTs = 0, mistakeTimer = null;
+  var speedMult = 2; /* current (smoothed) speed multiplier, starts at 2x */
+  var breakTimer = null, breakRemaining = 0, pendingNextKey = null;
+
+  /* ---------------- Audio ---------------- */
+  var audioCtx = null, master = null, audioUnlocked = false;
+  function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+  function ensureAudio() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      master = audioCtx.createGain(); master.gain.value = 0.9;
+      var comp = audioCtx.createDynamicsCompressor();
+      master.connect(comp); comp.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === "suspended") {
+      var r = audioCtx.resume(); if (r && r.catch) r.catch(function () {});
+    }
+    if (!audioUnlocked) {
+      try {
+        var src = audioCtx.createBufferSource();
+        src.buffer = audioCtx.createBuffer(1, 1, 22050);
+        src.connect(audioCtx.destination); src.start(0);
+        audioUnlocked = true;
+      } catch (e) {}
+    }
+  }
+  function voice(midi, sustain) {
+    if (!soundOn) return null;
+    ensureAudio(); if (!audioCtx) return null;
+    var t = audioCtx.currentTime;
+    var freq = 440 * Math.pow(2, (midi - 69) / 12);
+    var filter = audioCtx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(Math.min(5200, freq * 7), t);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(700, freq * 2), t + 0.9);
+    var gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.55, t + 0.006);
+    if (sustain) {
+      gain.gain.exponentialRampToValueAtTime(0.30, t + 0.25);
+    } else {
+      gain.gain.exponentialRampToValueAtTime(0.18, t + 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+    }
+    filter.connect(gain); gain.connect(master);
+    var oscs = [];
+    [[1,1,"sine"],[2,0.42,"sine"],[3,0.16,"triangle"],[4.01,0.06,"sine"]].forEach(function (p) {
+      var osc = audioCtx.createOscillator();
+      osc.type = p[2]; osc.frequency.value = freq * p[0];
+      var og = audioCtx.createGain(); og.gain.value = p[1];
+      osc.connect(og); og.connect(filter);
+      osc.start(t); if (!sustain) osc.stop(t + 1.55);
+      oscs.push(osc);
+    });
+    return { stop: function () {
+      if (!audioCtx) return;
+      var now = audioCtx.currentTime;
+      try {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+        oscs.forEach(function (o) { try { o.stop(now + 0.4); } catch (e) {} });
+      } catch (e) {}
+    } };
+  }
+  function playNote(midi) { voice(midi, false); }
+  function playThud() {
+    if (!soundOn) return; ensureAudio(); if (!audioCtx) return;
+    var t = audioCtx.currentTime;
+    [98, 104].forEach(function (freq) {
+      var osc = audioCtx.createOscillator(); osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.7, t + 0.32);
+      var g = audioCtx.createGain();
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      var f = audioCtx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 620;
+      osc.connect(f); f.connect(g); g.connect(master);
+      osc.start(t); osc.stop(t + 0.4);
+    });
+  }
+
+
+  /* ---------------- Background beats (synthesized, offline) ----------------
+     A WebAudio backing score per song: kick / hat / snare / shaker, a bass
+     line and (at higher speed stages) chord pad + arpeggio. The pattern and
+     scale follow the song's style; layers and a mild tempo lift build as
+     the 2x -> 3x -> 4x -> 5x speed stages rise, so it gets more exciting
+     without turning chipmunk. Piano notes stay on top: beats sit lower. */
+  var beatGain = null, noiseBuf = null;
+  var beatTimer = null, beatStep = 0, beatNextTime = 0, beatStyle = null, beatRoot = 45;
+  /* 16-step patterns: 1 = hit. bass values: 0 rest, 1 root, 2 fifth, 3 octave */
+  var BEAT_STYLES = {
+    kpop:      { bpm: 124, kick:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0], snare:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+                 hat:[1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,1], bass:[1,0,0,1,0,0,1,0,1,0,0,1,0,2,0,3], minor:false },
+    edm:       { bpm: 128, kick:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0], snare:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1],
+                 hat:[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0], bass:[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,3], minor:true },
+    latin:     { bpm: 118, kick:[1,0,0,1,0,0,1,0,0,0,1,0,0,1,0,0], snare:[0,0,0,1,0,0,1,0,0,0,0,1,0,0,1,0],
+                 hat:[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1], bass:[1,0,0,0,0,0,2,0,1,0,0,0,0,0,3,2], minor:false },
+    khaleeji:  { bpm: 112, kick:[1,0,0,0,0,0,1,0,1,0,0,0,0,0,1,0], snare:[0,0,1,0,0,1,0,0,0,0,1,0,0,1,0,0],
+                 hat:[1,0,1,1,0,1,0,1,1,0,1,1,0,1,0,1], bass:[1,0,0,0,0,0,1,0,0,0,2,0,0,0,1,0], minor:true, hijaz:true },
+    bollywood: { bpm: 122, kick:[1,0,1,0,0,1,0,0,1,0,1,0,0,1,0,0], snare:[0,0,0,0,1,0,0,1,0,0,0,0,1,0,0,1],
+                 hat:[1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1], bass:[1,0,3,0,1,0,0,2,1,0,3,0,1,0,2,0], minor:false },
+    afrobeats: { bpm: 112, kick:[1,0,0,0,0,0,1,0,0,1,0,0,0,0,0,0], snare:[0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,0],
+                 hat:[1,0,1,1,0,1,0,1,1,0,1,1,0,1,0,1], bass:[1,0,0,3,0,0,1,0,0,0,2,0,0,3,0,0], minor:false },
+    classical: { bpm: 116, kick:[1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0], snare:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                 hat:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], bass:[1,0,0,0,2,0,0,0,1,0,0,0,2,0,0,0], minor:false, light:true },
+    pop:       { bpm: 120, kick:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0], snare:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+                 hat:[1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0], bass:[1,0,0,0,0,0,1,0,0,0,2,0,0,0,3,0], minor:false }
+  };
+  function beatStyleForSong(song) {
+    var t = ((song && song.sub) || "").toLowerCase(), title = ((song && song.title) || "").toLowerCase();
+    if (/khaleeji|arabic|turkish|north african/.test(t)) return "khaleeji";
+    if (/bollywood|punjabi|malayalam|dhol/.test(t) || /delhi|punjab|kerala/.test(title)) return "bollywood";
+    if (/latin|salsa|reggaeton|brazilian|mexican|andean|dancehall/.test(t)) return "latin";
+    if (/afrobeats|afro|highlife|amapiano/.test(t)) return "afrobeats";
+    if (/k-pop|j-pop|c-pop|mandopop|t-pop|p-pop|indo pop|boy-band|battle/.test(t)) return "kpop";
+    if (/edm|phonk|drill|hyper|jersey|synthwave|future bass|tropical house/.test(t)) return "edm";
+    if (/beethoven|mozart|bizet|petzold|traditional|folk/.test(t) && !/folk pop|irish folk/.test(t)) return "classical";
+    return "pop";
+  }
+  function beatRootForSong(song) {
+    /* Root from the song's most common pitch class, in a warm bass range. */
+    var counts = {}, bestPc = 9, bestN = -1;
+    (song.notes || []).forEach(function (nd) {
+      var pc = ((nd[0] % 12) + 12) % 12;
+      counts[pc] = (counts[pc] || 0) + nd[1];
+      if (counts[pc] > bestN) { bestN = counts[pc]; bestPc = pc; }
+    });
+    var root = 36 + bestPc;
+    if (root < 41) root += 12;
+    return root; /* 41..52 */
+  }
+  function beatBpmForStage(style, stage) {
+    return style.bpm + (stage - 2) * 4; /* gentle lift: +0/+4/+8/+12 */
+  }
+  function ensureBeatBus() {
+    ensureAudio(); if (!audioCtx) return false;
+    if (!beatGain) {
+      beatGain = audioCtx.createGain(); beatGain.gain.value = 0.55;
+      beatGain.connect(master);
+    }
+    if (!noiseBuf) {
+      noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return true;
+  }
+  function beatEnv(g, t, peak, dur) {
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  function beatKick(t, vol) {
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(46, t + 0.11);
+    beatEnv(g, t, vol, 0.16);
+    o.connect(g); g.connect(beatGain); o.start(t); o.stop(t + 0.18);
+  }
+  function beatNoise(t, vol, dur, filterType, freq) {
+    var src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
+    src.loop = true;
+    var f = audioCtx.createBiquadFilter(); f.type = filterType; f.frequency.value = freq;
+    var g = audioCtx.createGain(); beatEnv(g, t, vol, dur);
+    src.connect(f); f.connect(g); g.connect(beatGain);
+    src.start(t, Math.random()); src.stop(t + dur + 0.02);
+  }
+  function beatTone(t, midi, vol, dur, type) {
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    var f = audioCtx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 900;
+    o.type = type || "triangle";
+    o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    beatEnv(g, t, vol, dur);
+    o.connect(f); f.connect(g); g.connect(beatGain);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  /* Chord roots per bar (semitone offsets): I–vi–IV–V or i–VI–III–VII */
+  function beatChordOffset(style, bar) {
+    var prog = style.minor ? [0, 8, 3, 10] : [0, 9, 5, 7];
+    return prog[bar % 4];
+  }
+  function scheduleBeatStep(step, t) {
+    var style = beatStyle, stage = speedStage(), s16 = step % 16, bar = Math.floor(step / 16);
+    var chord = beatRoot + beatChordOffset(style, bar);
+    var third = style.hijaz ? 4 : (style.minor && bar % 4 === 0 ? 3 : 4);
+    if (style.kick[s16]) beatKick(t, style.light ? 0.20 : 0.50);
+    if (stage >= 3 && style.snare[s16]) {
+      beatNoise(t, 0.20, 0.13, "bandpass", 1800);
+      beatTone(t, 62, 0.05, 0.08, "triangle");
+    }
+    if (style.hat[s16] && (stage >= 3 || s16 % 4 === 2)) {
+      beatNoise(t, s16 % 4 === 2 ? 0.10 : 0.055, s16 % 8 === 6 ? 0.09 : 0.045, "highpass", 7500);
+    }
+    if (stage >= 5 && !style.light && s16 % 2 === 1) {
+      beatNoise(t, 0.035, 0.05, "highpass", 9500); /* shaker layer */
+    }
+    var b = style.bass[s16];
+    if (b) {
+      var bassMidi = chord + (b === 2 ? 7 : b === 3 ? 12 : 0);
+      beatTone(t, bassMidi, style.light ? 0.16 : 0.26, 0.24, "triangle");
+    }
+    if ((stage >= 4 || style.light) && s16 % 4 === 0) {
+      /* Soft chord pad at bar quarters */
+      [0, third, 7].forEach(function (iv) {
+        beatTone(t, chord + 12 + iv, 0.045, 0.55, "sine");
+      });
+    }
+    if (stage >= 4 && s16 % 2 === 0) {
+      var arpNotes = [0, third, 7, 12, 7, third];
+      var arp = arpNotes[Math.floor(s16 / 2) % arpNotes.length];
+      beatTone(t, chord + 24 + arp, stage >= 5 ? 0.075 : 0.055, 0.16, "sine");
+    }
+  }
+  function beatScheduler() {
+    if (!audioCtx || !beatStyle) return;
+    while (beatNextTime < audioCtx.currentTime + 0.14) {
+      scheduleBeatStep(beatStep, beatNextTime);
+      var bpm = beatBpmForStage(beatStyle, speedStage());
+      beatNextTime += 60 / bpm / 4; /* 16th note */
+      beatStep++;
+    }
+  }
+  function startBeats() {
+    stopBeats();
+    if (!beatsOn || !soundOn || state !== "playing") return;
+    if (!ensureBeatBus()) return;
+    var song = SONGS[songKey];
+    beatStyle = BEAT_STYLES[beatStyleForSong(song)];
+    beatRoot = beatRootForSong(song);
+    beatStep = 0;
+    beatNextTime = audioCtx.currentTime + 0.07;
+    beatScheduler();
+    beatTimer = setInterval(beatScheduler, 27);
+  }
+  function stopBeats() {
+    if (beatTimer) { clearInterval(beatTimer); beatTimer = null; }
+    beatStyle = null;
+  }
+  function beatsRunning() { return beatTimer !== null; }
+
+  /* ---------------- Sizing ---------------- */
+  function resize() {
+    var rect = wrap.getBoundingClientRect(), oldTileH = tileH;
+    W = Math.max(200, rect.width); H = Math.max(300, rect.height);
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    laneW = W / 4;
+    tileH = H / 4.15;
+    if (oldTileH > 0 && tiles.length) {
+      var ratio = tileH / oldTileH;
+      tiles.forEach(function (tile) { tile.y *= ratio; });
+      if (mistakeRect) mistakeRect.y *= ratio;
+    }
+    draw(performance.now());
+  }
+  window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", function () { setTimeout(resize, 60); });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
+
+  /* ---------------- Spawning ---------------- */
+  function tileHeight(tile) { return tileH * tile.units; }
+  function nextLane() {
+    var lane;
+    do { lane = Math.floor(Math.random() * 4); } while (lane === lastLane && sameLaneRun >= 2);
+    if (lane === lastLane) sameLaneRun++; else { lastLane = lane; sameLaneRun = 1; }
+    return lane;
+  }
+  function spawnTile(y) {
+    if (noteIdx >= sequence.length) return null; /* finite song */
+    var item = sequence[noteIdx];
+    tiles.push({ lane: nextLane(), y: y, units: item.units, long: item.long, midi: item.midi,
+      hit: false, missed: false, flash: 0, holding: false, completed: false,
+      holdProgress: 0, holdNeeded: 0, holdTick: 0, pointerId: null, voice: null });
+    noteIdx++;
+    return tiles[tiles.length - 1];
+  }
+  function resetRun() {
+    stopAllVoices();
+    tiles = []; ripples = []; mistakeRect = null;
+    score = 0; hits = 0; combo = 0; maxCombo = 0;
+    noteIdx = 0; lastLane = -1; sameLaneRun = 0; speedMult = 2;
+    sequence = buildSequence(songKey, longOn);
+    var y = tileH * 0.55;
+    while (y > -tileH * 2) {
+      var tile = spawnTile(y);
+      if (!tile) break;
+      y -= tileHeight(tile);
+    }
+    updateHud();
+  }
+  function speedStage() {
+    return speedStageForProgress(sequence.length ? hits / sequence.length : 0);
+  }
+  function currentSpeed() {
+    return BASE_SPEED * speedMult * (H / 700);
+  }
+  function multiplier() { return Math.min(4, 1 + Math.floor(combo / 10)); }
+  function updateHud() {
+    hudScore.textContent = String(score);
+    hudCombo.textContent = combo > 1 ? ("combo " + combo + " · ×" + multiplier()) : ("combo ×" + multiplier());
+    hudCombo.className = "combo" + (combo >= 20 ? " hot" : "");
+    hudSpeed.textContent = "⚡" + speedStage() + "x";
+  }
+
+  /* ---------------- Drawing: glossy Play-Store style ---------------- */
+  function roundRect(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function lowestUnhit() {
+    var bestTile = null;
+    tiles.forEach(function (tile) {
+      if (!tile.hit && !tile.missed && (!bestTile || tile.y > bestTile.y)) bestTile = tile;
+    });
+    return bestTile;
+  }
+  function draw(now) {
+    ctx.clearRect(0, 0, W, H);
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "rgba(255,255,255,0.10)");
+    bg.addColorStop(0.5, "rgba(255,255,255,0.03)");
+    bg.addColorStop(1, "rgba(0,0,0,0.28)");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    for (var l = 0; l < 4; l++) {
+      if (l % 2) { ctx.fillStyle = "rgba(255,255,255,0.035)"; ctx.fillRect(l * laneW, 0, laneW, H); }
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = 1;
+    for (var d = 1; d < 4; d++) {
+      ctx.beginPath(); ctx.moveTo(d * laneW + 0.5, 0); ctx.lineTo(d * laneW + 0.5, H); ctx.stroke();
+    }
+    var target = state === "playing" ? lowestUnhit() : null;
+    var pulse = 0.55 + 0.45 * Math.sin(now / 260);
+
+    tiles.forEach(function (tile) {
+      var h = tileHeight(tile);
+      if (tile.y > H || tile.y + h < 0) return;
+      var x = tile.lane * laneW + 3, w = laneW - 6, y = tile.y + 2, hh = h - 4;
+      var grad = ctx.createLinearGradient(x, y, x + w, y + hh);
+      if (tile.missed) { grad.addColorStop(0, "#f87171"); grad.addColorStop(1, "#b91c1c"); }
+      else if (tile.hit) { grad.addColorStop(0, LANE_COLORS[tile.lane]); grad.addColorStop(1, "#312e81"); }
+      else { grad.addColorStop(0, "#3a3f52"); grad.addColorStop(0.35, "#11131f"); grad.addColorStop(1, "#000000"); }
+      ctx.fillStyle = grad;
+      roundRect(x, y, w, hh, 12); ctx.fill();
+      /* Gloss highlight */
+      ctx.fillStyle = "rgba(255,255,255,0.13)";
+      roundRect(x + 4, y + 4, w - 8, Math.min(26, hh * 0.32), 9); ctx.fill();
+
+      if (tile.long && !tile.completed) {
+        /* Hold-fill rising from the bottom + chevrons signalling "hold" */
+        var frac = tile.holdNeeded > 0 ? Math.min(1, tile.holdProgress / tile.holdNeeded) : 0;
+        if (frac > 0) {
+          ctx.save();
+          roundRect(x, y, w, hh, 12); ctx.clip();
+          var fillGrad = ctx.createLinearGradient(0, y + hh, 0, y);
+          fillGrad.addColorStop(0, "#2dd4bf"); fillGrad.addColorStop(1, "#818cf8");
+          ctx.fillStyle = fillGrad;
+          ctx.fillRect(x, y + hh * (1 - frac), w, hh * frac);
+          ctx.restore();
+        }
+        ctx.strokeStyle = "rgba(45,212,191," + (tile.holding ? 0.95 : 0.55 + 0.3 * pulse) + ")";
+        ctx.lineWidth = tile.holding ? 3.5 : 2;
+        roundRect(x + 2, y + 2, w - 4, hh - 4, 10); ctx.stroke();
+        ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+        for (var c = 0; c < 2; c++) {
+          var cy = y + hh - 22 - c * 16, cx = x + w / 2;
+          if (cy < y + 14) break;
+          ctx.beginPath();
+          ctx.moveTo(cx - 13, cy + 6); ctx.lineTo(cx, cy - 5); ctx.lineTo(cx + 13, cy + 6);
+          ctx.stroke();
+        }
+      }
+      if (tile === target && !tile.long) {
+        ctx.strokeStyle = LANE_COLORS[tile.lane];
+        ctx.globalAlpha = 0.35 + 0.4 * pulse; ctx.lineWidth = 3;
+        roundRect(x + 2, y + 2, w - 4, hh - 4, 10); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      if (tile.flash > 0) {
+        ctx.fillStyle = "rgba(255,255,255," + (tile.flash * 0.45) + ")";
+        roundRect(x, y, w, hh, 12); ctx.fill();
+      }
+    });
+
+    if (mistakeRect) {
+      var mg = ctx.createLinearGradient(0, mistakeRect.y, 0, mistakeRect.y + tileH);
+      mg.addColorStop(0, "#f87171"); mg.addColorStop(1, "#991b1b");
+      ctx.fillStyle = mg;
+      roundRect(mistakeRect.lane * laneW + 3, mistakeRect.y + 2, laneW - 6, tileH - 4, 12); ctx.fill();
+    }
+    ripples.forEach(function (r) {
+      ctx.strokeStyle = r.color; ctx.globalAlpha = Math.max(0, r.alpha); ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    });
+  }
+
+  /* ---------------- Game loop ---------------- */
+  function frame(ts) {
+    if (state !== "playing" && state !== "mistake") { rafId = null; return; }
+    var dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+    lastTs = ts;
+    if (state === "playing") {
+      var targetMult = speedStage();
+      if (speedMult < targetMult) speedMult = Math.min(targetMult, speedMult + dt * 1.6);
+      var dy = currentSpeed() * dt;
+      tiles.forEach(function (tile) { tile.y += dy; });
+      var topY = Infinity;
+      tiles.forEach(function (tile) { if (tile.y < topY) topY = tile.y; });
+      while (topY > -tileH && noteIdx < sequence.length) {
+        var probe = sequence[noteIdx];
+        topY -= tileH * probe.units;
+        if (!spawnTile(topY)) break;
+      }
+      tiles = tiles.filter(function (tile) { return tile.y < H + tileHeight(tile); });
+
+      /* Long-tile hold progress + scoring ticks */
+      tiles.forEach(function (tile) {
+        if (tile.holding && !tile.completed) {
+          tile.holdProgress += dt;
+          tile.holdTick += dt;
+          if (tile.holdTick >= 0.18) {
+            tile.holdTick = 0;
+            score += multiplier(); updateHud(); buzz(6);
+          }
+          if (tile.holdProgress >= tile.holdNeeded) completeLongTile(tile);
+        }
+      });
+
+      /* Combo breaks if a tile drifts into the bottom zone unhit (late) */
+      tiles.forEach(function (tile) {
+        if (!tile.hit && !tile.lateChecked && tile.y + tileHeight(tile) > H * 0.86) {
+          tile.lateChecked = true;
+          if (combo > 0) { combo = 0; updateHud(); }
+        }
+      });
+      var missed = null;
+      for (var i = 0; i < tiles.length; i++) {
+        if (!tiles[i].hit && tiles[i].y + tileHeight(tiles[i]) * 0.55 > H) { missed = tiles[i]; break; }
+      }
+      if (missed) { missed.missed = true; endRun("missed"); }
+    }
+    tiles.forEach(function (tile) { if (tile.flash > 0) tile.flash = Math.max(0, tile.flash - dt * 3.2); });
+    ripples = ripples.filter(function (r) { r.r += dt * 190; r.alpha -= dt * 2.4; return r.alpha > 0; });
+    draw(ts);
+    if (state === "playing" || state === "mistake") rafId = requestAnimationFrame(frame); else rafId = null;
+  }
+  function startLoop() { if (rafId === null) { lastTs = 0; rafId = requestAnimationFrame(frame); } }
+
+  /* ---------------- Flow ---------------- */
+  function setState(next) {
+    state = next;
+    document.body.setAttribute("data-state", next);
+    startOverlay.hidden = next !== "ready";
+    pauseOverlay.hidden = next !== "paused";
+    overOverlay.hidden = next !== "over";
+    pauseBtn.hidden = next !== "playing";
+  }
+  function cancelBreak() {
+    if (breakTimer) { clearInterval(breakTimer); breakTimer = null; }
+    breakRemaining = 0; pendingNextKey = null;
+    var bn = document.getElementById("breakNote"); if (bn) bn.hidden = true;
+  }
+  function startBreak(nextKey) {
+    cancelBreak();
+    if (!nextKey) return;
+    pendingNextKey = nextKey; breakRemaining = 5;
+    var bn = document.getElementById("breakNote");
+    function paint() {
+      bn.hidden = false;
+      bn.textContent = "☕ 5-second break — next: " + SONGS[pendingNextKey].title +
+        " in " + breakRemaining + "… tap Start now to skip, or Cancel for menu.";
+    }
+    paint();
+    breakTimer = setInterval(function () {
+      if (document.hidden) return; /* pause countdown while app is hidden */
+      breakRemaining--;
+      if (breakRemaining <= 0) {
+        var nk = pendingNextKey;
+        cancelBreak();
+        if (nk) { songKey = nk; renderMenu(); startGame(); }
+        return;
+      }
+      paint(); buzz(8);
+    }, 1000);
+  }
+  function startGame() {
+    cancelBreak();
+    ensureAudio();
+    if (mistakeTimer) { clearTimeout(mistakeTimer); mistakeTimer = null; }
+    resetRun(); setState("playing"); draw(performance.now()); startLoop(); startBeats();
+  }
+  function pauseGame() {
+    if (state !== "playing") return;
+    tiles.forEach(function (t) {
+      if (t.holding && !t.completed) settleLongTile(t);
+      t.holding = false; t.pointerId = null;
+    });
+    stopAllVoices(); stopBeats();
+    activePointers = {}; keyHolds = {};
+    document.getElementById("pauseScore").textContent = String(score);
+    setState("paused"); draw(performance.now());
+  }
+  function resumeGame() {
+    if (state !== "paused") return;
+    ensureAudio(); setState("playing"); startLoop(); startBeats();
+  }
+  function quitToStart() {
+    stopBeats();
+    cancelBreak();
+    if (mistakeTimer) { clearTimeout(mistakeTimer); mistakeTimer = null; }
+    renderMenu();
+    resetRun();
+    var startBest = document.getElementById("startBest");
+    if (best > 0) { startBest.hidden = false; startBest.textContent = "Best score: " + best; }
+    else startBest.hidden = true;
+    setState("ready"); draw(performance.now());
+  }
+  var lastUnlockedLevel = -1;
+  function recordResult(finished) {
+    var stars = starsForRun(finished);
+    if (score > (progress.best[songKey] || 0)) progress.best[songKey] = score;
+    if (stars > (progress.stars[songKey] || 0)) progress.stars[songKey] = stars;
+    lastUnlockedLevel = -1;
+    if (finished) {
+      progress.completed[songKey] = true;
+      var lv = songLevel(songKey);
+      if (lv + 1 < LEVELS.length && progress.unlocked < lv + 2) {
+        progress.unlocked = lv + 2;
+        lastUnlockedLevel = lv + 1;
+      }
+    }
+    saveProgress();
+    return stars;
+  }
+  function nextSongKey() { return nextSongKeyFor(songKey, progress.unlocked); }
+  function showResult(finished, reason, stars) {
+    var isNewBest = score > best;
+    if (isNewBest) {
+      best = score;
+      try { localStorage.setItem("pianoTilesBest", String(best)); } catch (e) {}
+    }
+    document.getElementById("overTitle").textContent = finished ? "Song complete!" :
+      (hits >= 40 ? "Beautiful playing!" : "Song over");
+    var ws = document.getElementById("winStars");
+    ws.hidden = stars === 0;
+    ws.innerHTML = "";
+    for (var s = 0; s < 3; s++) {
+      var sp = document.createElement("span");
+      if (s >= stars) sp.className = "dim";
+      sp.textContent = "★"; ws.appendChild(sp);
+    }
+    document.getElementById("overReason").textContent = finished ?
+      (SONGS[songKey].title + " finished — " + hits + " of " + sequence.length + " tiles.") :
+      reason === "white" ? "You tapped a white space." :
+      "A black tile slipped past the bottom.";
+    var note = document.getElementById("unlockNote");
+    if (lastUnlockedLevel >= 0) {
+      note.hidden = false;
+      note.textContent = "Unlocked " + LEVELS[lastUnlockedLevel].name + " · " + LEVELS[lastUnlockedLevel].sub + "!";
+    } else note.hidden = true;
+    document.getElementById("finalScore").textContent = String(score);
+    document.getElementById("newBest").hidden = !isNewBest || score === 0;
+    document.getElementById("statTiles").textContent = String(hits);
+    document.getElementById("statCombo").textContent = String(maxCombo);
+    document.getElementById("statBest").textContent = String(progress.best[songKey] || best);
+    var nk = nextSongKey(), nextBtn = document.getElementById("nextBtn");
+    nextBtn.hidden = !(finished && nk);
+    if (nk) nextBtn.textContent = "▶ Start now: " + SONGS[nk].title;
+    renderMenu();
+    setState("over"); draw(performance.now());
+    if (finished && nk) startBreak(nk);
+    else if (finished && !nk) {
+      var bn2 = document.getElementById("breakNote");
+      bn2.hidden = false;
+      bn2.textContent = "🏆 Catalogue complete — replay any song or pick from the menu.";
+    }
+  }
+  function winRun() {
+    if (state !== "playing") return;
+    stopAllVoices(); stopBeats();
+    setState("mistake"); /* brief celebration pause, board frozen */
+    buzz([20, 40, 20, 40, 60]);
+    var stars = recordResult(true);
+    mistakeTimer = setTimeout(function () {
+      mistakeTimer = null;
+      showResult(true, "win", stars);
+    }, 650);
+  }
+  function endRun(reason) {
+    if (state !== "playing") return;
+    stopAllVoices(); stopBeats();
+    setState("mistake");
+    playThud(); buzz([70, 40, 110]);
+    var stars = recordResult(false);
+    mistakeTimer = setTimeout(function () {
+      mistakeTimer = null;
+      showResult(false, reason, stars);
+    }, 750);
+  }
+
+  /* ---------------- Hitting / holding tiles ---------------- */
+  function stopAllVoices() {
+    tiles.forEach(function (t) { if (t.voice) { t.voice.stop(); t.voice = null; } });
+  }
+  function checkWin() {
+    if (state !== "playing" || hits < sequence.length) return;
+    var holding = tiles.some(function (t) { return t.long && t.hit && !t.completed; });
+    if (!holding) winRun();
+  }
+  function registerHit(tile, x, y) {
+    hits++; combo++;
+    if (combo > maxCombo) maxCombo = combo;
+    score += multiplier();
+    ripples.push({ x: x, y: y, r: 10, color: LANE_COLORS[tile.lane], alpha: 0.75 });
+    updateHud();
+  }
+  function hitTile(tile, x, y) {
+    tile.hit = true; tile.flash = 1;
+    buzz(10); playNote(tile.midi);
+    registerHit(tile, x, y);
+    checkWin();
+  }
+  function startHold(tile, x, y, pointerId) {
+    tile.hit = true; tile.holding = true; tile.pointerId = pointerId;
+    tile.holdProgress = 0; tile.holdTick = 0;
+    /* Hold for roughly the time the tile takes to slide past a point. */
+    tile.holdNeeded = Math.max(0.45, tileHeight(tile) / currentSpeed());
+    tile.voice = voice(tile.midi, true);
+    buzz(14);
+    registerHit(tile, x, y);
+  }
+  function completeLongTile(tile) {
+    tile.completed = true; tile.holding = false; tile.flash = 1;
+    if (tile.voice) { tile.voice.stop(); tile.voice = null; }
+    score += 5 * multiplier(); updateHud(); buzz([12, 30, 12]);
+    checkWin();
+  }
+  /* Forgiving long tiles: releasing early never ends the song, even after
+     a short press. The tile counts as hit and scores a partial bonus in
+     proportion to how much of the hold was covered; holding to ~85%+
+     still earns the full completion bonus. Only a long tile that is never
+     pressed at all can be missed. */
+  function settleLongTile(tile) {
+    if (!tile || tile.completed) return;
+    tile.holding = false;
+    if (tile.voice) { tile.voice.stop(); tile.voice = null; }
+    var frac = tile.holdNeeded > 0 ?
+      Math.min(1, tile.holdProgress / tile.holdNeeded) : 0;
+    if (frac >= 0.85) { completeLongTile(tile); return; }
+    tile.completed = true; tile.flash = 1;
+    score += Math.round(5 * multiplier() * frac);
+    updateHud(); buzz(8);
+    checkWin();
+  }
+  function releaseHold(tile) {
+    if (!tile || tile.completed || !tile.holding) return;
+    if (state !== "playing") {
+      tile.holding = false;
+      if (tile.voice) { tile.voice.stop(); tile.voice = null; }
+      return;
+    }
+    settleLongTile(tile);
+  }
+  function activateTile(tile, x, y, pointerId) {
+    if (tile.hit) return null;
+    if (tile.long) { startHold(tile, x, y, pointerId); return tile; }
+    hitTile(tile, x, y);
+    return null;
+  }
+  function tapAt(x, y, pointerId) {
+    if (state !== "playing") return null;
+    var lane = Math.min(3, Math.max(0, Math.floor(x / laneW)));
+    var tolX = Math.max(14, laneW * 0.2), tolY = Math.max(22, tileH * 0.16);
+    var nearest = null, nearestDist = Infinity;
+    tiles.forEach(function (tile) {
+      var left = tile.lane * laneW, right = left + laneW, h = tileHeight(tile);
+      if (x < left - tolX || x > right + tolX) return;
+      if (y < tile.y - tolY || y > tile.y + h + tolY) return;
+      var dx = x - (left + laneW / 2), dy = y - (tile.y + h / 2);
+      var dist = dx * dx + dy * dy;
+      if (dist < nearestDist) { nearestDist = dist; nearest = tile; }
+    });
+    if (nearest) {
+      if (nearest.hit) return null;
+      return activateTile(nearest, x, y, pointerId);
+    }
+    mistakeRect = { lane: lane, y: Math.min(H - tileH, Math.max(0, y - tileH / 2)) };
+    endRun("white");
+    return null;
+  }
+  function pressLane(lane, pointerId) {
+    if (state !== "playing") return null;
+    var candidate = null;
+    tiles.forEach(function (tile) {
+      if (tile.lane === lane && !tile.hit && tile.y + tileHeight(tile) > 0 && tile.y < H) {
+        if (!candidate || tile.y > candidate.y) candidate = tile;
+      }
+    });
+    if (candidate) {
+      return activateTile(candidate, lane * laneW + laneW / 2,
+        Math.min(H - 30, Math.max(30, candidate.y + tileHeight(candidate) / 2)), pointerId);
+    }
+    var target = lowestUnhit();
+    mistakeRect = { lane: lane, y: target ? Math.min(H - tileH, Math.max(0, target.y)) : H - tileH };
+    endRun("white");
+    return null;
+  }
+
+  /* ---------------- Input: true multi-touch, holds tracked per pointer ---------------- */
+  var activePointers = {}; /* pointerId -> held long tile or null */
+  var keyHolds = {};       /* keyboard key -> held long tile or null */
+  function boardPoint(clientX, clientY) {
+    var rect = wrap.getBoundingClientRect();
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  }
+  if (window.PointerEvent) {
+    wrap.addEventListener("pointerdown", function (e) {
+      ensureAudio();
+      if (state !== "playing" || e.target.closest("button")) return;
+      if (e.pointerId in activePointers) return;
+      e.preventDefault();
+      try { wrap.setPointerCapture(e.pointerId); } catch (err) {}
+      var p = boardPoint(e.clientX, e.clientY);
+      activePointers[e.pointerId] = tapAt(p.x, p.y, e.pointerId);
+    });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (type) {
+      wrap.addEventListener(type, function (e) {
+        if (e.pointerId in activePointers) {
+          releaseHold(activePointers[e.pointerId]);
+          delete activePointers[e.pointerId];
+        }
+      });
+    });
+  } else {
+    wrap.addEventListener("touchstart", function (e) {
+      ensureAudio();
+      if (state !== "playing" || e.target.closest("button")) return;
+      e.preventDefault();
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        var t = e.changedTouches[i];
+        if (t.identifier in activePointers) continue;
+        var p = boardPoint(t.clientX, t.clientY);
+        activePointers[t.identifier] = tapAt(p.x, p.y, t.identifier);
+      }
+    }, { passive: false });
+    ["touchend", "touchcancel"].forEach(function (type) {
+      wrap.addEventListener(type, function (e) {
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          var id = e.changedTouches[i].identifier;
+          if (id in activePointers) { releaseHold(activePointers[id]); delete activePointers[id]; }
+        }
+      });
+    });
+  }
+  document.addEventListener("touchmove", function (e) {
+    if (state === "playing" || !e.target.closest(".panel")) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+  wrap.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("contextmenu", function (e) { if (state === "playing") e.preventDefault(); });
+
+  var KEY_LANES = { d:0, f:1, j:2, k:3, arrowleft:0, arrowdown:1, arrowup:2, arrowright:3, "1":0, "2":1, "3":2, "4":3 };
+  document.addEventListener("keydown", function (e) {
+    var key = e.key.toLowerCase();
+    if (key === " " || key === "enter") {
+      if (state === "ready" || state === "over") { e.preventDefault(); startGame(); return; }
+      if (state === "paused") { e.preventDefault(); resumeGame(); return; }
+    }
+    if (key === "p" || key === "escape") {
+      if (state === "playing") { pauseGame(); return; }
+      if (state === "paused") { resumeGame(); return; }
+    }
+    if (state === "playing" && !e.repeat && key in KEY_LANES) {
+      e.preventDefault();
+      keyHolds[key] = pressLane(KEY_LANES[key], "key" + key);
+    }
+  });
+  document.addEventListener("keyup", function (e) {
+    var key = e.key.toLowerCase();
+    if (key in keyHolds) { releaseHold(keyHolds[key]); delete keyHolds[key]; }
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && state === "playing") pauseGame();
+  });
+
+  /* ---------------- Menu / buttons ---------------- */
+  var songPicker = document.getElementById("songPicker");
+  var songQuery = "";
+  function renderMenu() {
+    songPicker.innerHTML = "";
+    LEVELS.forEach(function (lv, li) {
+      var visible = lv.songs.filter(function (k) {
+        if (!songQuery) return true;
+        var sg = SONGS[k];
+        return (sg.title + " " + sg.sub + " " + lv.name + " " + lv.sub).toLowerCase().indexOf(songQuery) !== -1;
+      });
+      if (!visible.length) return;
+      var unlocked = levelUnlocked(li);
+      var earned = 0;
+      lv.songs.forEach(function (k) { earned += progress.stars[k] || 0; });
+      var head = document.createElement("div");
+      head.className = "level-head" + (unlocked ? "" : " locked");
+      head.innerHTML = '<span class="lvl"></span><span class="lvl-sub"></span><span class="lvl-stars"></span>';
+      head.querySelector(".lvl").textContent = (unlocked ? "" : "🔒 ") + lv.name;
+      head.querySelector(".lvl-sub").textContent = unlocked ?
+        (lv.sub + " · 2x→5x speed run") :
+        (lv.sub + " · finish a Level " + li + " song to unlock");
+      head.querySelector(".lvl-stars").textContent = "★ " + earned + "/" + (lv.songs.length * 3);
+      songPicker.appendChild(head);
+      visible.forEach(function (key) {
+        var song = SONGS[key];
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.className = "song-row" + (unlocked ? "" : " locked");
+        btn.setAttribute("data-song", key);
+        btn.setAttribute("aria-pressed", String(key === songKey));
+        if (!unlocked) btn.setAttribute("aria-disabled", "true");
+        var diff = "";
+        for (var d = 0; d < 5; d++) diff += d < song.stars ? "★" : "☆";
+        var got = progress.stars[key] || 0, earnedHtml = "";
+        for (var g = 0; g < 3; g++) earnedHtml += g < got ? "★" : '<span class="dim">★</span>';
+        btn.innerHTML = '<span class="disc">' + (unlocked ? "♪" : "🔒") + '</span><span class="meta"><span class="title"></span>' +
+          '<span class="sub"></span></span><span class="earned">' + earnedHtml + "</span>";
+        btn.querySelector(".title").textContent = song.title + (progress.completed[key] ? " ✓" : "");
+        btn.querySelector(".sub").textContent = unlocked ?
+          (song.sub + " · " + song.notes.length + " notes · difficulty " + diff +
+            (progress.best[key] ? " · best " + progress.best[key] : "")) :
+          ("Locked — finish a Level " + li + " song first");
+        songPicker.appendChild(btn);
+      });
+    });
+  }
+  renderMenu();
+  var songSearch = document.getElementById("songSearch");
+  if (songSearch) songSearch.addEventListener("input", function () {
+    songQuery = songSearch.value.trim().toLowerCase(); renderMenu();
+  });
+  document.getElementById("playBtn").addEventListener("click", startGame);
+  document.getElementById("againBtn").addEventListener("click", startGame);
+  document.getElementById("nextBtn").addEventListener("click", function () {
+    var nk = pendingNextKey || nextSongKey();
+    cancelBreak();
+    if (nk) { songKey = nk; renderMenu(); }
+    startGame();
+  });
+  document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+  document.getElementById("pauseRestartBtn").addEventListener("click", startGame);
+  document.getElementById("pauseQuitBtn").addEventListener("click", quitToStart);
+  document.getElementById("overQuitBtn").addEventListener("click", quitToStart);
+  pauseBtn.addEventListener("click", pauseGame);
+  soundBtn.addEventListener("click", function () {
+    soundOn = !soundOn;
+    soundBtn.setAttribute("aria-pressed", String(soundOn));
+    soundBtn.setAttribute("aria-label", soundOn ? "Turn sound off" : "Turn sound on");
+    document.getElementById("soundOnIcon").hidden = !soundOn;
+    document.getElementById("soundOffIcon").hidden = soundOn;
+    if (soundOn) { ensureAudio(); playNote(72); if (state === "playing") startBeats(); }
+    else { stopAllVoices(); stopBeats(); }
+  });
+  function wirePicker(id, attr, apply) {
+    var picker = document.getElementById(id);
+    picker.addEventListener("click", function (e) {
+      var btn = e.target.closest("button[data-" + attr + "]");
+      if (!btn) return;
+      Array.prototype.forEach.call(picker.querySelectorAll("button"), function (b) {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      apply(btn.getAttribute("data-" + attr));
+      resetRun(); draw(performance.now());
+    });
+  }
+  songPicker.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-song]");
+    if (!btn) return;
+    var v = btn.getAttribute("data-song");
+    if (!levelUnlocked(songLevel(v))) { buzz(30); return; }
+    songKey = v; renderMenu(); resetRun(); draw(performance.now());
+  });
+  wirePicker("longPicker", "long", function (v) { longOn = v === "on"; });
+  function paintBeatsControls() {
+    Array.prototype.forEach.call(document.querySelectorAll("#beatsPicker button"), function (b) {
+      b.setAttribute("aria-pressed", String((b.getAttribute("data-beats") === "on") === beatsOn));
+    });
+    var pb = document.getElementById("pauseBeatsBtn");
+    if (pb) pb.textContent = beatsOn ? "🥁 Beats: On" : "🥁 Beats: Off";
+  }
+  function setBeats(on) {
+    beatsOn = on;
+    try { localStorage.setItem("pianoTilesBeats", on ? "on" : "off"); } catch (e) {}
+    paintBeatsControls();
+    if (on && state === "playing") startBeats(); else if (!on) stopBeats();
+  }
+  document.getElementById("beatsPicker").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-beats]");
+    if (btn) setBeats(btn.getAttribute("data-beats") === "on");
+  });
+  document.getElementById("pauseBeatsBtn").addEventListener("click", function () { setBeats(!beatsOn); });
+  paintBeatsControls();
+
+  /* ---------------- Go ---------------- */
+  resize();
+  resetRun();
+  quitToStart();
+})();
+</script>
+</body>
+</html>
