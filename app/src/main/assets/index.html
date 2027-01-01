@@ -149,6 +149,26 @@
   .how { text-align: left; margin: 12px auto 0; max-width: 340px; padding: 0; list-style: none; color: #c3c8e6; font-weight: 600; font-size: .9rem; line-height: 1.45; }
   .how li { padding: 3px 0; }
   @media (prefers-reduced-motion: reduce) { .hud, .controls { transition: none; } }
+
+/* iOS-trend premium refresh (original design): glass depth, continuous
+   rounded corners, soft layered shadows, springy press motion, refined type */
+:root{--glass:rgba(255,255,255,.14);--glass-brd:rgba(255,255,255,.28);--spring:cubic-bezier(.34,1.56,.64,1)}
+body{letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+button{transition:transform .35s var(--spring),box-shadow .35s ease,background .3s ease,opacity .3s ease!important}
+button:active{transform:scale(.96)!important}
+.badge,.nopop-badge,#hud,.hud,.pill,.card,.panel,.overlay .panel,.level-card,.selected-level-card{
+ background:linear-gradient(160deg,rgba(255,255,255,.20),rgba(255,255,255,.07))!important;
+ border:1px solid var(--glass-brd)!important;border-radius:28px!important;
+ box-shadow:0 18px 44px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.45),inset 0 -12px 24px rgba(255,255,255,.05)!important;
+ backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%)}
+.btn,.big-btn,.ghost-btn{border-radius:999px!important;box-shadow:0 14px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.55)!important;letter-spacing:-.01em}
+.icon-btn,.round-btn{border-radius:50%!important;background:linear-gradient(160deg,rgba(255,255,255,.24),rgba(255,255,255,.08))!important;border:1px solid var(--glass-brd)!important;box-shadow:0 10px 24px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.5)!important;backdrop-filter:blur(14px)}
+h1.title,.title,.game-logo,.logo{letter-spacing:-.03em!important}
+#boardWrap,#board,.board-wrap,.board-shell{border-radius:32px!important;box-shadow:0 28px 64px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.35)!important}
+.screen,.overlay{animation:iosIn .55s var(--spring)}
+@keyframes iosIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.stats{grid-template-columns:repeat(4,1fr)!important;gap:8px}.board-wrap{border-radius:32px 32px 0 0!important}
 </style>
 </head>
 <body data-state="ready">
@@ -280,6 +300,7 @@
           <div><b id="statTiles">0</b><span>Tiles hit</span></div>
           <div><b id="statCombo">0</b><span>Best combo</span></div>
           <div><b id="statBest">0</b><span>Best score</span></div>
+          <div><b id="statAccuracy">0%</b><span>Accuracy</span></div>
         </div>
         <div class="btn-col">
           <button class="big-btn" id="nextBtn" type="button" hidden>Next song</button>
@@ -430,7 +451,7 @@
       progress.completed = saved.completed || {};
     }
   } catch (e) { /* session only */ }
-  /* Migration (v4.0, 40 songs / 2 sections / 4 parts): progress for
+  /* Migration (v5.0, 40 songs / 2 sections / 4 parts): progress for
      retained classical ids (elise, turkish, moonlight, minuet, habanera)
      is preserved; removed songs are pruned so old data cannot unlock
      the new catalogue by accident. Unlocks re-derive from completions. */
@@ -1066,6 +1087,7 @@
     document.getElementById("statTiles").textContent = String(hits);
     document.getElementById("statCombo").textContent = String(maxCombo);
     document.getElementById("statBest").textContent = String(progress.best[songKey] || best);
+    document.getElementById("statAccuracy").textContent = (sequence.length ? Math.round(hits / sequence.length * 100) : 0) + "%";
     var nk = nextSongKey(), nextBtn = document.getElementById("nextBtn");
     nextBtn.hidden = !(finished && nk);
     if (nk) nextBtn.textContent = "▶ Start now: " + SONGS[nk].title;

@@ -163,6 +163,12 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk
 
 ## Install
 
-Copy `PianoTiles-v4.0.apk` to the phone and open it. Android may ask you to
+Copy `PianoTiles-v5.0.apk` to the phone and open it. Android may ask you to
 allow installs from your file manager/browser once. It installs over earlier
 versions; progress for retained classical songs carries over.
+
+## What's new in v5.0
+
+- Premium glass-depth refresh: rounded cards, soft shadows, smoother springy motion and refined spacing.
+- New launcher icon.
+- Results now show accuracy (tiles hit out of the song total).
